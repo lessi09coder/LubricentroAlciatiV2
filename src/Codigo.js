@@ -47,3 +47,12 @@ function inicializarAltas() {
   Logger.log('Filtros inicializados: ' + r.filtros);
   return r;
 }
+
+// Correr UNA vez desde el editor al empezar: crea las 4 hojas con sus columnas.
+function prepararPlanilla() {
+  var ss = SpreadsheetApp.getActive();
+  var repo = crearRepoPlanilla(ss);
+  ['Usuarios', 'Filtros', 'Movimientos', 'Sesiones'].forEach(function (t) { repo.leer(t); });
+  ss.getSheetByName('Usuarios').getRange('C:C').setNumberFormat('@'); // la clave como texto, para no perder el 0 inicial
+  Logger.log('Planilla lista');
+}
