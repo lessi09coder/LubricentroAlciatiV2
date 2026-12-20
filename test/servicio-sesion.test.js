@@ -62,3 +62,11 @@ test('usuario desactivado pierde la sesión abierta', () => {
   repo.actualizar('Usuarios', 'A1', { activo: false });
   assert.throws(() => servicio.usuarioDe(token), /SESION_VENCIDA/);
 });
+
+test('una sesión vencida no borra filas fuera del candado (solo lo hace salir)', () => {
+  const { servicio, repo, avanzar } = armar();
+  const { token } = servicio.entrar('A1', '1234');
+  avanzar(30 * 24 * 60 + 1);
+  assert.throws(() => servicio.usuarioDe(token), /SESION_VENCIDA/);
+  assert.strictEqual(repo.leer('Sesiones').length, 1);
+});

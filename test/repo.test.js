@@ -55,7 +55,8 @@ function planillaFalsa() {
     const celdas = [];
     return {
       celdas,
-      getDataRange: () => ({ getValues: () => celdas.map(f => f.slice()) }),
+      // Como Sheets: un apóstrofo inicial marca texto literal y no se devuelve al leer.
+      getDataRange: () => ({ getValues: () => celdas.map(f => f.map(v => (typeof v === 'string' && v[0] === "'") ? v.slice(1) : v)) }),
       getRange: (fila, col, nf, nc) => ({ setValues: (v) => { celdas[fila - 1] = v[0].slice(); } }),
       setFrozenRows: () => {},
       appendRow: (f) => celdas.push(f.slice()),
@@ -85,4 +86,21 @@ test('repo de planilla: crea hojas con encabezados, agrega, actualiza y elimina'
   repo.eliminar('Sesiones', 't');
   assert.deepStrictEqual(repo.leer('Sesiones'), []);
   assert.throws(() => repo.actualizar('Filtros', 'x', {}), /No existe/);
+});
+
+test('repo de planilla: los textos se escriben como texto literal (sin perder ceros ni volverse fecha o fórmula)', () => {
+  const { crearRepoPlanilla } = require('../src/Repo.js');
+  const ss = planillaFalsa();
+  const repo = crearRepoPlanilla(ss);
+  repo.leer('Movimientos');
+  repo.agregar('Movimientos', { id: 'm1', motivo: '=1+1', cantidad: 3, detalle: '' });
+  const fila = ss.hojas.Movimientos.celdas[1];
+  assert.strictEqual(fila[0], "'m1");
+  assert.strictEqual(fila[6], "'=1+1");
+  assert.strictEqual(fila[5], 3, 'los números quedan números');
+  assert.strictEqual(fila[7], '', 'vacío queda vacío');
+  repo.leer('Filtros');
+  repo.agregar('Filtros', { id: 'f1', codigo: 'A', cantidad: 1 });
+  repo.actualizar('Filtros', 'f1', { codigo: '0451103316' });
+  assert.strictEqual(ss.hojas.Filtros.celdas[1][1], "'0451103316");
 });

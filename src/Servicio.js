@@ -33,6 +33,10 @@ function deLista_(lista, valor, error) {
   throw new Error(error);
 }
 
+function canonico_(lista, valor) {
+  try { return deLista_(lista, valor, ''); } catch (e) { return String(valor == null ? '' : valor).trim(); }
+}
+
 function aFecha_(valor) {
   if (valor instanceof Date) return valor;
   if (valor === '' || valor == null) return null;
@@ -80,10 +84,8 @@ function crearServicio(repo, reloj, nuevoId) {
     if (!token) throw new Error('SESION_VENCIDA');
     var s = repo.leer('Sesiones').filter(function (x) { return String(x.token) === String(token); })[0];
     var vence = s && aFecha_(s.vence);
-    if (!s || !vence || vence <= reloj()) {
-      if (s) repo.eliminar('Sesiones', token);
-      throw new Error('SESION_VENCIDA');
-    }
+    // No se borra la fila acá: esto corre también fuera del candado.
+    if (!s || !vence || vence <= reloj()) throw new Error('SESION_VENCIDA');
     var u = buscarUsuario(s.usuario);
     if (!u || !estaActivo_(u.activo)) throw new Error('SESION_VENCIDA');
     return { codigo: u.codigo, nombre: u.nombre };
@@ -249,6 +251,7 @@ function crearServicio(repo, reloj, nuevoId) {
       var ahora = reloj();
       repo.actualizar('Filtros', f.id, {
         codigo: R_.normalizarCodigo(f.codigo), cantidad: cantidad, minimo: minimo,
+        tipo: canonico_(R_.TIPOS, f.tipo), marca: canonico_(R_.MARCAS, f.marca),
         borrado: esVerdadero_(f.borrado), creado: f.creado || ahora, actualizado: ahora
       });
       registrar({ codigo: 'carga inicial' }, f.id, 'alta', cantidad);

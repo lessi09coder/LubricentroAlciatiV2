@@ -46,6 +46,13 @@ function crearRepoMemoria(datosIniciales) {
   };
 }
 
+// Sheets interpreta lo que se escribe (0451 → 451, 7/12 → fecha, =x → fórmula).
+// Un apóstrofo adelante lo guarda como texto literal; al leer, Sheets lo saca.
+function aCelda_(valor) {
+  if (valor == null) return '';
+  return (typeof valor === 'string' && valor !== '') ? "'" + valor : valor;
+}
+
 function crearRepoPlanilla(spreadsheet) {
   function hoja(tabla) {
     comprobarTabla_(tabla);
@@ -76,14 +83,14 @@ function crearRepoPlanilla(spreadsheet) {
     },
     agregar: function (tabla, fila) {
       var d = valores(tabla);
-      d.hoja.appendRow(d.encabezados.map(function (c) { return fila[c] == null ? '' : fila[c]; }));
+      d.hoja.appendRow(d.encabezados.map(function (c) { return aCelda_(fila[c]); }));
     },
     actualizar: function (tabla, id, cambios) {
       var d = valores(tabla);
       var col = d.encabezados.indexOf(CLAVES[tabla]);
       for (var i = 0; i < d.filas.length; i++) {
         if (String(d.filas[i][col]) === String(id)) {
-          var nueva = d.encabezados.map(function (c, j) { return c in cambios ? cambios[c] : d.filas[i][j]; });
+          var nueva = d.encabezados.map(function (c, j) { return aCelda_(c in cambios ? cambios[c] : d.filas[i][j]); });
           d.hoja.getRange(i + 2, 1, 1, nueva.length).setValues([nueva]);
           return;
         }

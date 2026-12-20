@@ -19,7 +19,11 @@ function servicio_() {
 function conCandado_(accion) {
   var candado = LockService.getScriptLock();
   candado.waitLock(10000);
-  try { return accion(servicio_()); } finally { candado.releaseLock(); }
+  try {
+    var resultado = accion(servicio_());
+    SpreadsheetApp.flush(); // escribir todo antes de soltar el candado
+    return resultado;
+  } finally { candado.releaseLock(); }
 }
 
 function entrar(codigo, clave) { return conCandado_(function (s) { return s.entrar(codigo, clave); }); }

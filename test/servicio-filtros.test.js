@@ -122,3 +122,10 @@ test('inicializarAltas crea el alta de los filtros cargados a mano y completa da
   assert.deepStrictEqual(m.map(x => [x.filtro_id, x.tipo, x.cantidad, x.usuario]), [['x1', 'alta', 4, 'carga inicial'], ['x2', 'alta', 0, 'carga inicial']]);
   assert.deepStrictEqual(servicio.inicializarAltas(), { filtros: 0 }, 'correrla dos veces no duplica');
 });
+
+test('inicializarAltas deja tipo y marca en su forma de la lista', () => {
+  const { servicio, repo } = armar({ Filtros: [{ id: 'x1', codigo: 'A', tipo: ' aceite ', marca: 'wega', cantidad: 1, minimo: 1 }] });
+  servicio.inicializarAltas();
+  const f = repo.leer('Filtros')[0];
+  assert.deepStrictEqual([f.tipo, f.marca], ['Aceite', 'WEGA']);
+});
