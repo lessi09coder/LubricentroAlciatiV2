@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <?!= include('Estilos'); ?>
+</head>
+<body>
+  <main id="app">
+    <section id="vista-entrar" class="vista" hidden>
+      <h1>Stock de filtros</h1>
+      <form id="form-entrar">
+        <label>Código de usuario<input name="codigo" autocomplete="username" autocapitalize="characters" required></label>
+        <label>Clave (4 números)<input name="clave" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password" required></label>
+        <p class="error" role="alert"></p>
+        <button type="submit" class="primario">Entrar</button>
+      </form>
+    </section>
+
+    <section id="vista-lista" class="vista" hidden>
+      <header class="barra">
+        <span id="saludo"></span>
+        <button type="button" id="btn-salir" class="enlace">Salir</button>
+      </header>
+      <button type="button" id="aviso-pedir" class="aviso" hidden></button>
+      <input id="buscar" type="search" placeholder="Buscá un código..." autocomplete="off" autocapitalize="characters">
+      <div class="filtros-lista">
+        <select id="filtro-tipo"><option value="">Tipo: todos</option></select>
+        <select id="filtro-marca"><option value="">Marca: todas</option></select>
+      </div>
+      <p class="error" role="alert" id="error-lista"></p>
+      <ul id="lista" class="lista"></ul>
+      <p id="lista-vacia" class="vacio" hidden>No hay filtros para mostrar.</p>
+      <button type="button" id="btn-nuevo" class="primario flotante">+ Nuevo filtro</button>
+    </section>
+
+    <section id="vista-filtro" class="vista" hidden>
+      <header class="barra">
+        <button type="button" class="enlace volver">‹ Volver</button>
+      </header>
+      <h2 id="ficha-codigo"></h2>
+      <p id="ficha-datos" class="sub"></p>
+      <p id="ficha-cantidad" class="cantidad"></p>
+      <div class="acciones">
+        <button type="button" data-accion="usar" class="primario">Registrar uso</button>
+        <button type="button" data-accion="ingresar" class="primario">Ingresar</button>
+        <button type="button" data-accion="ajustar">Ajuste</button>
+        <button type="button" data-accion="corregir">Corregir</button>
+        <button type="button" data-accion="borrar" class="peligro">Borrar</button>
+      </div>
+      <div id="confirmar-borrar" class="confirmar" hidden>
+        <p id="confirmar-texto"></p>
+        <button type="button" id="si-borrar" class="peligro">Sí, borrar</button>
+        <button type="button" id="no-borrar">Cancelar</button>
+      </div>
+      <p class="error" role="alert" id="error-ficha"></p>
+      <h3>Historial</h3>
+      <ul id="historial" class="historial"></ul>
+    </section>
+
+    <section id="vista-form" class="vista" hidden>
+      <header class="barra">
+        <button type="button" class="enlace volver">‹ Volver</button>
+      </header>
+      <h2 id="form-titulo"></h2>
+      <form id="form-accion"></form>
+    </section>
+  </main>
+  <?!= include('Cliente'); ?>
+</body>
+</html>

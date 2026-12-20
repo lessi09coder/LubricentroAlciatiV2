@@ -1,0 +1,47 @@
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f4f5f7; color: #1d2330; }
+  main { max-width: 640px; margin: 0 auto; padding: 12px 14px 96px; }
+  h1 { font-size: 26px; margin: 40px 0 24px; }
+  h2 { font-size: 24px; margin: 8px 0 2px; }
+  h3 { font-size: 17px; margin: 24px 0 8px; color: #5b6475; }
+  label { display: block; margin: 0 0 14px; font-weight: 600; font-size: 15px; }
+  input, select, textarea { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 10px 12px; font: inherit; border: 1px solid #c4c9d4; border-radius: 10px; background: #fff; }
+  button { min-height: 48px; padding: 10px 16px; font: inherit; font-weight: 600; border: 1px solid #c4c9d4; border-radius: 10px; background: #fff; color: #1d2330; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+  .primario { background: #1f5fbf; border-color: #1f5fbf; color: #fff; }
+  .peligro { background: #fff; border-color: #c62828; color: #c62828; }
+  .confirmar .peligro { background: #c62828; color: #fff; }
+  .enlace { border: 0; background: none; color: #1f5fbf; padding: 10px 0; min-height: 44px; }
+  .barra { display: flex; justify-content: space-between; align-items: center; min-height: 48px; color: #5b6475; }
+  .aviso { width: 100%; margin: 4px 0 10px; background: #fff4e0; border-color: #e08a00; color: #8a4b00; text-align: left; }
+  .aviso.activo { background: #e08a00; color: #fff; }
+  .filtros-lista { display: flex; gap: 8px; }
+  .filtros-lista select { flex: 1; }
+  #buscar { margin: 0 0 8px; }
+  .lista, .historial { list-style: none; margin: 12px 0 0; padding: 0; }
+  .lista li { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px; margin-bottom: 6px; background: #fff; border-radius: 10px; border-left: 6px solid transparent; cursor: pointer; }
+  .lista li.pedir { border-left-color: #e08a00; }
+  .lista li.sin_stock { border-left-color: #c62828; }
+  .lista .cod { font-weight: 700; flex: 1; overflow-wrap: anywhere; }
+  .lista .det { font-size: 14px; color: #5b6475; display: block; font-weight: 400; }
+  .lista .cant { font-size: 22px; font-weight: 700; min-width: 2.5em; text-align: right; }
+  .lista li.pedir .cant { color: #b36b00; }
+  .lista li.sin_stock .cant { color: #c62828; }
+  .sub { color: #5b6475; margin: 0; }
+  .cantidad { font-size: 40px; font-weight: 700; margin: 8px 0 14px; }
+  .cantidad.pedir { color: #b36b00; }
+  .cantidad.sin_stock { color: #c62828; }
+  .cantidad small { display: block; font-size: 15px; font-weight: 600; }
+  .acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .confirmar { margin-top: 12px; padding: 12px; background: #fdecec; border-radius: 10px; display: grid; gap: 8px; }
+  .confirmar p { margin: 0; font-weight: 600; }
+  .historial li { padding: 10px 12px; margin-bottom: 6px; background: #fff; border-radius: 10px; display: flex; gap: 10px; align-items: center; }
+  .historial .info { flex: 1; font-size: 15px; }
+  .historial .info small { display: block; color: #5b6475; }
+  .historial li.deshecho .info { text-decoration: line-through; color: #8a92a3; }
+  .historial button { min-height: 44px; padding: 6px 12px; font-size: 15px; }
+  .error { color: #c62828; font-weight: 600; min-height: 1em; margin: 6px 0; }
+  .vacio { color: #5b6475; text-align: center; }
+  .flotante { position: fixed; right: 16px; bottom: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+</style>

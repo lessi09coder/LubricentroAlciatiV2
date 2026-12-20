@@ -41,3 +41,9 @@ test('constantes del diseño', () => {
   assert.deepStrictEqual(R.MARCAS, ['WEGA', 'OTRO']);
   assert.strictEqual(R.MINIMO_POR_DEFECTO, 1);
 });
+
+test('la pantalla usa los mismos tipos y marcas que las reglas', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '../src/Cliente.html'), 'utf8');
+  assert.ok(html.includes('var TIPOS = ' + JSON.stringify(R.TIPOS).replace(/"/g, "'").replace(/,/g, ', ') + ';'));
+  assert.ok(html.includes('var MARCAS = ' + JSON.stringify(R.MARCAS).replace(/"/g, "'").replace(/,/g, ', ') + ';'));
+});
