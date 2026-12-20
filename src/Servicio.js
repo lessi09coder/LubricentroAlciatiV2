@@ -9,6 +9,12 @@ function horaArgentina_(fecha) {
   return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
 }
 
+function fechaArgentina_(fecha) {
+  var d = new Date(fecha.getTime() + HORA_ARGENTINA_MS_);
+  var dos = function (n) { return String(n).padStart(2, '0'); };
+  return dos(d.getUTCDate()) + '/' + dos(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear() + ' ' + horaArgentina_(fecha);
+}
+
 function estaActivo_(valor) {
   if (valor === false || valor === 0) return false;
   var t = String(valor == null ? '' : valor).trim().toLowerCase();
@@ -168,7 +174,71 @@ function crearServicio(repo, reloj, nuevoId) {
     registrar(u, f.id, 'borrado', 0);
   }
 
+  // ---- Movimientos ----
+
+  function mover(u, f, delta, tipo, motivo) {
+    var nueva = f.cantidad + delta;
+    if (nueva < 0) throw new Error(tipo === 'deshacer' ? 'No hay stock suficiente para deshacer' : 'No hay stock suficiente');
+    var id = registrar(u, f.id, tipo, delta, motivo);
+    repo.actualizar('Filtros', f.id, { cantidad: nueva, actualizado: reloj() });
+    return { id: id, cantidad: nueva };
+  }
+
+  function ingresar(token, filtroId, cantidad) {
+    var u = usuarioDe(token);
+    var n = R_.validarCantidad(cantidad, { permitirCero: false });
+    return { cantidad: mover(u, filtroVivo(filtroId), n, 'ingreso').cantidad };
+  }
+
+  function usar(token, filtroId, cantidad) {
+    var u = usuarioDe(token);
+    var n = R_.validarCantidad(cantidad, { permitirCero: false });
+    return { cantidad: mover(u, filtroVivo(filtroId), -n, 'uso').cantidad };
+  }
+
+  function ajustar(token, filtroId, cantidadReal, motivo) {
+    var u = usuarioDe(token);
+    var real = R_.validarCantidad(cantidadReal, { permitirCero: true });
+    var m = String(motivo == null ? '' : motivo).trim();
+    if (!m) throw new Error('Falta el motivo');
+    var f = filtroVivo(filtroId);
+    if (real === f.cantidad) return { cantidad: real };
+    return { cantidad: mover(u, f, real - f.cantidad, 'ajuste', m).cantidad };
+  }
+
+  function deshacer(token, movimientoId) {
+    var u = usuarioDe(token);
+    var m = repo.leer('Movimientos').filter(function (x) { return String(x.id) === String(movimientoId); })[0];
+    if (!m) throw new Error('No existe el movimiento');
+    if (R_.MOVIMIENTOS_DESHACIBLES.indexOf(m.tipo) < 0) throw new Error('Ese movimiento no se puede deshacer');
+    if (m.deshecho_por) throw new Error('Ya fue deshecho');
+    var r = mover(u, filtroVivo(m.filtro_id), -Number(m.cantidad), 'deshacer', String(m.id));
+    repo.actualizar('Movimientos', m.id, { deshecho_por: r.id });
+    return { cantidad: r.cantidad };
+  }
+
+  function historial(token, filtroId) {
+    usuarioDe(token);
+    var nombres = {};
+    repo.leer('Usuarios').forEach(function (x) { nombres[R_.normalizarCodigo(x.codigo)] = x.nombre; });
+    return repo.leer('Movimientos')
+      .filter(function (m) { return String(m.filtro_id) === String(filtroId); })
+      .map(function (m, orden) { return { m: m, orden: orden, t: (aFecha_(m.fecha) || new Date(0)).getTime() }; })
+      .sort(function (a, b) { return (b.t - a.t) || (b.orden - a.orden); })
+      .map(function (x) {
+        var m = x.m;
+        return {
+          id: String(m.id), fecha: fechaArgentina_(new Date(x.t)),
+          usuarioNombre: nombres[R_.normalizarCodigo(m.usuario)] || String(m.usuario),
+          tipo: m.tipo, cantidad: Number(m.cantidad) || 0, motivo: String(m.motivo || ''),
+          detalle: String(m.detalle || ''), deshecho: !!m.deshecho_por,
+          puedeDeshacer: R_.MOVIMIENTOS_DESHACIBLES.indexOf(m.tipo) >= 0 && !m.deshecho_por
+        };
+      });
+  }
+
   return {
+    ingresar: ingresar, usar: usar, ajustar: ajustar, deshacer: deshacer, historial: historial,
     entrar: entrar, salir: salir, usuarioDe: usuarioDe,
     listarFiltros: listarFiltros, crearFiltro: crearFiltro,
     corregirFiltro: corregirFiltro, borrarFiltro: borrarFiltro
