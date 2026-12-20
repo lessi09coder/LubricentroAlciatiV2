@@ -239,6 +239,50 @@ function crearServicio(repo, reloj, nuevoId) {
       });
   }
 
+  // ---- Movimientos entre fechas ----
+
+  // 'YYYY-MM-DD' → instante de las 00:00 de ese día en Buenos Aires.
+  function inicioDia(texto) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(texto || ''));
+    if (!m) return null;
+    var t = Date.UTC(+m[1], +m[2] - 1, +m[3]) - HORA_ARGENTINA_MS_;
+    var check = new Date(t + HORA_ARGENTINA_MS_);
+    if (check.getUTCMonth() !== +m[2] - 1 || check.getUTCDate() !== +m[3]) return null;
+    return t;
+  }
+
+  function movimientosEntre(token, desde, hasta) {
+    usuarioDe(token);
+    var ini = inicioDia(desde), finDia = inicioDia(hasta);
+    if (ini == null || finDia == null || ini > finDia) throw new Error('Rango de fechas inválido');
+    var fin = finDia + 86400000;
+    var codigos = {}, nombres = {};
+    repo.leer('Filtros').forEach(function (f) { codigos[String(f.id)] = String(f.codigo); });
+    repo.leer('Usuarios').forEach(function (x) { nombres[R_.normalizarCodigo(x.codigo)] = x.nombre; });
+    var resumen = {};
+    var detalle = repo.leer('Movimientos')
+      .map(function (m, orden) { return { m: m, orden: orden, t: (aFecha_(m.fecha) || new Date(0)).getTime() }; })
+      .filter(function (x) { return x.t >= ini && x.t < fin; })
+      .sort(function (a, b) { return (b.t - a.t) || (b.orden - a.orden); })
+      .map(function (x) {
+        var m = x.m, codigo = codigos[String(m.filtro_id)] || '?', cantidad = Number(m.cantidad) || 0;
+        if (!m.deshecho_por && ['ingreso', 'uso', 'ajuste'].indexOf(m.tipo) >= 0) {
+          var r = resumen[codigo] || (resumen[codigo] = { codigo: codigo, entro: 0, usado: 0, ajustes: 0 });
+          if (m.tipo === 'ingreso') r.entro += cantidad;
+          if (m.tipo === 'uso') r.usado -= cantidad;
+          if (m.tipo === 'ajuste') r.ajustes += cantidad;
+        }
+        return {
+          fecha: fechaArgentina_(new Date(x.t)), codigo: codigo, tipo: m.tipo, cantidad: cantidad,
+          usuarioNombre: nombres[R_.normalizarCodigo(m.usuario)] || String(m.usuario),
+          motivo: m.tipo === 'deshacer' ? '' : String(m.motivo || ''), deshecho: !!m.deshecho_por
+        };
+      });
+    var lista = Object.keys(resumen).map(function (k) { return resumen[k]; })
+      .sort(function (a, b) { return (b.usado - a.usado) || (a.codigo < b.codigo ? -1 : 1); });
+    return { resumen: lista, detalle: detalle };
+  }
+
   // Carga inicial: para filtros pegados a mano en la planilla (sin movimientos).
   function inicializarAltas() {
     var conMovimientos = {};
@@ -261,7 +305,7 @@ function crearServicio(repo, reloj, nuevoId) {
   }
 
   return {
-    inicializarAltas: inicializarAltas,
+    inicializarAltas: inicializarAltas, movimientosEntre: movimientosEntre,
     ingresar: ingresar, usar: usar, ajustar: ajustar, deshacer: deshacer, historial: historial,
     entrar: entrar, salir: salir, usuarioDe: usuarioDe,
     listarFiltros: listarFiltros, crearFiltro: crearFiltro,

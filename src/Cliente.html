@@ -23,7 +23,7 @@
   function normalizar(t) { return String(t || '').trim().replace(/\s+/g, ' ').toUpperCase(); }
 
   function mostrar(vista) {
-    ['entrar', 'lista', 'filtro', 'form'].forEach(function (v) { $('vista-' + v).hidden = v !== vista; });
+    ['entrar', 'lista', 'filtro', 'form', 'movs'].forEach(function (v) { $('vista-' + v).hidden = v !== vista; });
     window.scrollTo(0, 0);
   }
 
@@ -301,6 +301,80 @@
     err.textContent = '';
     conBoton(f.querySelector('button[type=submit]'), FORMS[estado.form].enviar(f))
       .catch(function (e) { filtroPerdido(e, err); });
+  });
+
+  // ---- Movimientos entre fechas ----
+  var informe = null;
+  function aIso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+  $('btn-movs').addEventListener('click', function () {
+    var f = $('form-movs'), hoy = new Date();
+    if (!f.desde.value) f.desde.value = aIso(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+    if (!f.hasta.value) f.hasta.value = aIso(hoy);
+    mostrar('movs');
+    cargarInforme();
+  });
+
+  $('form-movs').addEventListener('submit', function (ev) { ev.preventDefault(); cargarInforme(); });
+
+  function cargarInforme() {
+    var f = $('form-movs');
+    $('error-movs').textContent = '';
+    return conBoton(f.querySelector('button'), llamar('movimientosEntre', estado.token, f.desde.value, f.hasta.value))
+      .then(function (r) {
+        informe = r;
+        var quien = $('movs-quien'), elegido = quien.value;
+        quien.length = 1;
+        r.detalle.map(function (m) { return m.usuarioNombre; })
+          .filter(function (n, i, a) { return a.indexOf(n) === i; }).sort()
+          .forEach(function (n) { quien.appendChild(el('option', { value: n, text: n })); });
+        quien.value = elegido;
+        if (quien.value !== elegido) quien.value = '';
+        pintarInforme();
+        $('movs-contenido').hidden = false;
+      })
+      .catch(function (e) { if (e.message !== 'SESION_VENCIDA') $('error-movs').textContent = e.message; });
+  }
+
+  function detalleFiltrado() {
+    var tipo = $('movs-tipo').value, quien = $('movs-quien').value, q = normalizar($('movs-codigo').value);
+    return informe.detalle.filter(function (m) {
+      return (!tipo || m.tipo === tipo) && (!quien || m.usuarioNombre === quien) && (!q || normalizar(m.codigo).indexOf(q) >= 0);
+    });
+  }
+
+  function pintarInforme() {
+    var tb = $('movs-resumen');
+    tb.textContent = '';
+    informe.resumen.forEach(function (r) {
+      tb.appendChild(el('tr', {}, [el('td', { text: r.codigo }), el('td', { text: r.entro ? '+' + r.entro : '0' }),
+        el('td', { text: String(r.usado) }), el('td', { text: r.ajustes > 0 ? '+' + r.ajustes : String(r.ajustes) })]));
+    });
+    $('movs-resumen-vacio').hidden = informe.resumen.length > 0;
+    var ul = $('movs-detalle'), lista = detalleFiltrado();
+    ul.textContent = '';
+    lista.forEach(function (m) {
+      var signo = m.cantidad > 0 ? '+' + m.cantidad : m.cantidad < 0 ? String(m.cantidad) : '';
+      ul.appendChild(el('li', { class: m.deshecho ? 'deshecho' : '' }, [
+        el('span', { class: 'info', text: m.codigo + ' · ' + NOMBRES_MOV[m.tipo] + (signo ? ' ' + signo : '') + (m.motivo ? ' · ' + m.motivo : '') },
+          [el('small', { text: m.fecha + ' · ' + m.usuarioNombre })])
+      ]));
+    });
+    $('movs-detalle-vacio').hidden = lista.length > 0;
+    $('btn-descargar').disabled = lista.length === 0;
+  }
+
+  Object.keys(NOMBRES_MOV).forEach(function (k) { $('movs-tipo').appendChild(el('option', { value: k, text: NOMBRES_MOV[k] })); });
+  ['movs-tipo', 'movs-quien', 'movs-codigo'].forEach(function (id) { $(id).addEventListener('input', function () { if (informe) pintarInforme(); }); });
+
+  $('btn-descargar').addEventListener('click', function () {
+    var f = $('form-movs');
+    var csv = aCsv(['Fecha', 'Código', 'Tipo', 'Cantidad', 'Quién', 'Motivo', 'Deshecho'],
+      detalleFiltrado().map(function (m) { return [m.fecha, m.codigo, NOMBRES_MOV[m.tipo], m.cantidad, m.usuarioNombre, m.motivo, m.deshecho ? 'sí' : '']; }));
+    var url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    var a = el('a', { href: url, download: 'movimientos_' + f.desde.value + '_a_' + f.hasta.value + '.csv' });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
   });
 
   // ---- Inicio ----

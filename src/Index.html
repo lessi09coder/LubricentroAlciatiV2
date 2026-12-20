@@ -21,7 +21,10 @@
     <section id="vista-lista" class="vista" hidden>
       <header class="barra">
         <span id="saludo"></span>
-        <button type="button" id="btn-salir" class="enlace">Salir</button>
+        <span>
+          <button type="button" id="btn-movs" class="enlace">Movimientos</button>
+          <button type="button" id="btn-salir" class="enlace">Salir</button>
+        </span>
       </header>
       <button type="button" id="aviso-pedir" class="aviso" hidden></button>
       <input id="buscar" type="search" placeholder="Buscá un código..." autocomplete="off" autocapitalize="characters">
@@ -59,6 +62,36 @@
       <ul id="historial" class="historial"></ul>
     </section>
 
+    <section id="vista-movs" class="vista" hidden>
+      <header class="barra">
+        <button type="button" class="enlace volver">‹ Volver</button>
+      </header>
+      <h2>Movimientos</h2>
+      <form id="form-movs" class="fechas">
+        <label>Desde<input type="date" name="desde" required></label>
+        <label>Hasta<input type="date" name="hasta" required></label>
+        <button type="submit" class="primario">Ver</button>
+      </form>
+      <p class="error" role="alert" id="error-movs"></p>
+      <div id="movs-contenido" hidden>
+        <h3>Resumen por filtro</h3>
+        <table class="resumen">
+          <thead><tr><th>Filtro</th><th>Entró</th><th>Usado</th><th>Ajustes</th></tr></thead>
+          <tbody id="movs-resumen"></tbody>
+        </table>
+        <p id="movs-resumen-vacio" class="vacio" hidden>Sin ingresos, usos ni ajustes en estas fechas.</p>
+        <h3>Detalle</h3>
+        <div class="filtros-lista">
+          <select id="movs-tipo"><option value="">Tipo: todos</option></select>
+          <select id="movs-quien"><option value="">Quién: todos</option></select>
+        </div>
+        <input id="movs-codigo" type="search" placeholder="Buscá un código..." autocomplete="off" autocapitalize="characters">
+        <button type="button" id="btn-descargar" class="descargar">Descargar para Excel</button>
+        <ul id="movs-detalle" class="historial"></ul>
+        <p id="movs-detalle-vacio" class="vacio" hidden>No hay movimientos para mostrar.</p>
+      </div>
+    </section>
+
     <section id="vista-form" class="vista" hidden>
       <header class="barra">
         <button type="button" class="enlace volver">‹ Volver</button>
@@ -67,6 +100,7 @@
       <form id="form-accion"></form>
     </section>
   </main>
+  <?!= include('Csv'); ?>
   <?!= include('Cliente'); ?>
 </body>
 </html>

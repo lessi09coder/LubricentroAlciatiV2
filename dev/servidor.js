@@ -35,6 +35,7 @@ window.google = { script: { run: (function crear(ok, mal) {
 function pagina() {
   return src('Index.html')
     .replace("<?!= include('Estilos'); ?>", src('Estilos.html'))
+    .replace("<?!= include('Csv'); ?>", src('Csv.html'))
     .replace("<?!= include('Cliente'); ?>", falso + src('Cliente.html'));
 }
 

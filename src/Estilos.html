@@ -44,4 +44,13 @@
   .error { color: #c62828; font-weight: 600; min-height: 1em; margin: 6px 0; }
   .vacio { color: #5b6475; text-align: center; }
   .flotante { position: fixed; right: 16px; bottom: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+  .fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
+  .fechas label { margin: 0; }
+  .fechas button { grid-column: 1 / -1; }
+  .resumen { width: 100%; border-collapse: collapse; background: #fff; border-radius: 10px; overflow: hidden; font-size: 15px; }
+  .resumen th, .resumen td { padding: 10px 8px; text-align: right; border-bottom: 1px solid #eceef2; }
+  .resumen th:first-child, .resumen td:first-child { text-align: left; overflow-wrap: anywhere; }
+  .resumen th { color: #5b6475; font-weight: 600; }
+  #movs-codigo { margin: 8px 0; }
+  .descargar { width: 100%; margin-bottom: 4px; }
 </style>

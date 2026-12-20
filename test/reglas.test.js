@@ -47,3 +47,21 @@ test('la pantalla usa los mismos tipos y marcas que las reglas', () => {
   assert.ok(html.includes('var TIPOS = ' + JSON.stringify(R.TIPOS).replace(/"/g, "'").replace(/,/g, ', ') + ';'));
   assert.ok(html.includes('var MARCAS = ' + JSON.stringify(R.MARCAS).replace(/"/g, "'").replace(/,/g, ', ') + ';'));
 });
+
+// aCsv vive en la página (src/Csv.html); se carga acá para probarla.
+function cargarACsv() {
+  const fs = require('fs'), vm = require('vm'), path = require('path');
+  const html = fs.readFileSync(path.join(__dirname, '../src/Csv.html'), 'utf8');
+  const ctx = {};
+  vm.runInNewContext(html.replace(/<\/?script>/g, ''), ctx);
+  return ctx.aCsv;
+}
+
+test('aCsv: separado por ;, con BOM, comillas cuando hace falta', () => {
+  const csv = cargarACsv()(['Fecha', 'Código', 'Motivo'], [['20/12/2026 18:00', 'W 1', 'dijo "hola"; chau'], ['x', 'y', '']]);
+  assert.strictEqual(csv, '\uFEFFFecha;Código;Motivo\r\n20/12/2026 18:00;W 1;"dijo ""hola""; chau"\r\nx;y;\r\n');
+});
+
+test('aCsv neutraliza textos que Excel tomaría como fórmula', () => {
+  assert.strictEqual(cargarACsv()(['M'], [['=1+1'], ['+5'], ['-2'], ['@x']]), "\uFEFFM\r\n'=1+1\r\n'+5\r\n-2\r\n'@x\r\n");
+});

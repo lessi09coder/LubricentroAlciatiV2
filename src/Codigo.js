@@ -30,6 +30,7 @@ function entrar(codigo, clave) { return conCandado_(function (s) { return s.entr
 function salir(token) { return conCandado_(function (s) { return s.salir(token); }); }
 function listarFiltros(token) { return servicio_().listarFiltros(token); }
 function historial(token, filtroId) { return servicio_().historial(token, filtroId); }
+function movimientosEntre(token, desde, hasta) { return servicio_().movimientosEntre(token, desde, hasta); }
 function crearFiltro(token, datos) { return conCandado_(function (s) { return s.crearFiltro(token, datos); }); }
 function corregirFiltro(token, id, datos) { return conCandado_(function (s) { return s.corregirFiltro(token, id, datos); }); }
 function borrarFiltro(token, id) { return conCandado_(function (s) { return s.borrarFiltro(token, id); }); }

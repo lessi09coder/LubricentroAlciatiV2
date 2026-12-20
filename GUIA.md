@@ -11,7 +11,7 @@ Lleva unos 15 minutos. Solo necesitás tu cuenta de Google y una computadora.
 
 1. En la planilla, andá a **Extensiones → Apps Script**. Se abre el editor en otra pestaña.
 2. A la izquierda vas a ver un archivo `Código.gs`. Borrá todo lo que tiene adentro.
-3. Creá estos archivos con el botón **+** (al lado de "Archivos") y pegá en cada uno el contenido del archivo con el mismo nombre de la carpeta `src`:
+3. Creá estos 8 archivos con el botón **+** (al lado de "Archivos") y pegá en cada uno el contenido del archivo con el mismo nombre de la carpeta `src`:
 
    | Tipo en el botón + | Nombre (sin extensión) | Contenido de |
    |---|---|---|
@@ -21,6 +21,7 @@ Lleva unos 15 minutos. Solo necesitás tu cuenta de Google y una computadora.
    | (usá el `Código.gs` que ya está) | `Código` | `src/Codigo.js` |
    | HTML | `Index` | `src/Index.html` |
    | HTML | `Estilos` | `src/Estilos.html` |
+   | HTML | `Csv` | `src/Csv.html` |
    | HTML | `Cliente` | `src/Cliente.html` |
 
 4. Andá a **Configuración del proyecto** (el engranaje ⚙ a la izquierda) y tildá **Mostrar el archivo de manifiesto "appsscript.json" en el editor**.
