@@ -1,0 +1,109 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { armar } = require('./ayuda.js');
+
+function conSesion() {
+  const a = armar();
+  a.token = a.servicio.entrar('A1', '1234').token;
+  return a;
+}
+const nuevo = (o) => Object.assign({ codigo: 'W 712/75', tipo: 'Aceite', marca: 'WEGA', cantidad: 3, minimo: '' }, o);
+
+test('crear filtro: mínimo vacío = 1 y movimiento alta con quién y cuándo', () => {
+  const { servicio, repo, token, reloj } = conSesion();
+  const { id } = servicio.crearFiltro(token, nuevo({ codigo: ' w 712/75 ' }));
+  const f = repo.leer('Filtros').find(x => x.id === id);
+  assert.strictEqual(f.codigo, 'W 712/75');
+  assert.strictEqual(f.minimo, 1);
+  assert.strictEqual(f.cantidad, 3);
+  const m = repo.leer('Movimientos');
+  assert.strictEqual(m.length, 1);
+  assert.deepStrictEqual([m[0].tipo, m[0].cantidad, m[0].usuario, m[0].filtro_id], ['alta', 3, 'A1', id]);
+  assert.strictEqual(new Date(m[0].fecha).getTime(), reloj.ahora.getTime());
+});
+
+test('crear con cantidad inicial 0 es válido', () => {
+  const { servicio, repo, token } = conSesion();
+  servicio.crearFiltro(token, nuevo({ cantidad: 0, minimo: 2 }));
+  assert.strictEqual(repo.leer('Filtros')[0].minimo, 2);
+  assert.strictEqual(repo.leer('Filtros')[0].cantidad, 0);
+});
+
+test('código repetido (sin importar mayúsculas ni espacios) se rechaza', () => {
+  const { servicio, token } = conSesion();
+  servicio.crearFiltro(token, nuevo({ codigo: 'w712' }));
+  assert.throws(() => servicio.crearFiltro(token, nuevo({ codigo: ' W712 ' })), /^Error: Ya existe un filtro con ese código$/);
+});
+
+test('código vacío, tipo o marca fuera de lista se rechazan', () => {
+  const { servicio, token } = conSesion();
+  assert.throws(() => servicio.crearFiltro(token, nuevo({ codigo: '  ' })), /Falta el código/);
+  assert.throws(() => servicio.crearFiltro(token, nuevo({ tipo: 'Hidráulico' })), /Tipo inválido/);
+  assert.throws(() => servicio.crearFiltro(token, nuevo({ marca: 'MANN' })), /Marca inválida/);
+  assert.throws(() => servicio.crearFiltro(token, nuevo({ cantidad: -1 })), /Cantidad inválida/);
+});
+
+test('listar: sin borrados, ordenada por código, con estado', () => {
+  const { servicio, token } = conSesion();
+  servicio.crearFiltro(token, nuevo({ codigo: 'B', cantidad: 5 }));
+  servicio.crearFiltro(token, nuevo({ codigo: 'A', cantidad: 1 }));
+  const { id } = servicio.crearFiltro(token, nuevo({ codigo: 'C', cantidad: 0 }));
+  servicio.crearFiltro(token, nuevo({ codigo: 'D', cantidad: 0 }));
+  servicio.borrarFiltro(token, id);
+  const l = servicio.listarFiltros(token);
+  assert.deepStrictEqual(l.map(f => [f.codigo, f.estado]), [['A', 'pedir'], ['B', 'ok'], ['D', 'sin_stock']]);
+  assert.deepStrictEqual(Object.keys(l[0]).sort(), ['cantidad', 'codigo', 'estado', 'id', 'marca', 'minimo', 'tipo']);
+});
+
+test('corregir cambia datos, no id ni cantidad, y registra antes/después', () => {
+  const { servicio, repo, token } = conSesion();
+  const { id } = servicio.crearFiltro(token, nuevo());
+  servicio.corregirFiltro(token, id, { codigo: 'w 999', tipo: 'Aceite', marca: 'OTRO', minimo: 4 });
+  const f = repo.leer('Filtros').find(x => x.id === id);
+  assert.deepStrictEqual([f.id, f.codigo, f.marca, f.minimo, f.cantidad], [id, 'W 999', 'OTRO', 4, 3]);
+  const m = repo.leer('Movimientos').find(x => x.tipo === 'correccion');
+  assert.strictEqual(m.cantidad, 0);
+  assert.deepStrictEqual(JSON.parse(m.detalle), {
+    antes: { codigo: 'W 712/75', marca: 'WEGA', minimo: 1 },
+    despues: { codigo: 'W 999', marca: 'OTRO', minimo: 4 }
+  });
+});
+
+test('corregir sin cambios no registra nada', () => {
+  const { servicio, repo, token } = conSesion();
+  const { id } = servicio.crearFiltro(token, nuevo());
+  servicio.corregirFiltro(token, id, { codigo: 'W 712/75', tipo: 'Aceite', marca: 'WEGA', minimo: 1 });
+  assert.strictEqual(repo.leer('Movimientos').length, 1);
+});
+
+test('corregir a un código de otro filtro se rechaza', () => {
+  const { servicio, token } = conSesion();
+  servicio.crearFiltro(token, nuevo({ codigo: 'A' }));
+  const { id } = servicio.crearFiltro(token, nuevo({ codigo: 'B' }));
+  assert.throws(() => servicio.corregirFiltro(token, id, { codigo: 'a', tipo: 'Aceite', marca: 'WEGA', minimo: 1 }), /Ya existe/);
+});
+
+test('borrar es lógico, registra borrado y libera el código', () => {
+  const { servicio, repo, token } = conSesion();
+  const { id } = servicio.crearFiltro(token, nuevo());
+  servicio.borrarFiltro(token, id);
+  assert.strictEqual(repo.leer('Filtros').find(x => x.id === id).borrado, true);
+  const m = repo.leer('Movimientos').find(x => x.tipo === 'borrado');
+  assert.deepStrictEqual([m.cantidad, m.usuario], [0, 'A1']);
+  servicio.crearFiltro(token, nuevo());
+  assert.strictEqual(servicio.listarFiltros(token).length, 1);
+});
+
+test('corregir o borrar un filtro ya borrado o inexistente se rechaza', () => {
+  const { servicio, token } = conSesion();
+  const { id } = servicio.crearFiltro(token, nuevo());
+  servicio.borrarFiltro(token, id);
+  assert.throws(() => servicio.borrarFiltro(token, id), /El filtro está borrado/);
+  assert.throws(() => servicio.corregirFiltro(token, 'nope', nuevo()), /No existe el filtro/);
+});
+
+test('sin sesión no se puede listar ni crear', () => {
+  const { servicio } = armar();
+  assert.throws(() => servicio.listarFiltros('x'), /SESION_VENCIDA/);
+  assert.throws(() => servicio.crearFiltro('x', nuevo()), /SESION_VENCIDA/);
+});

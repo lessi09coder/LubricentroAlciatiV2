@@ -15,6 +15,18 @@ function estaActivo_(valor) {
   return ['false', 'falso', 'no', '0'].indexOf(t) < 0;
 }
 
+function esVerdadero_(valor) {
+  if (valor === true) return true;
+  var t = String(valor == null ? '' : valor).trim().toLowerCase();
+  return ['true', 'verdadero', 'si', 'sí', '1'].indexOf(t) >= 0;
+}
+
+function deLista_(lista, valor, error) {
+  var t = String(valor == null ? '' : valor).trim().toLowerCase();
+  for (var i = 0; i < lista.length; i++) if (lista[i].toLowerCase() === t) return lista[i];
+  throw new Error(error);
+}
+
 function aFecha_(valor) {
   if (valor instanceof Date) return valor;
   if (valor === '' || valor == null) return null;
@@ -71,7 +83,96 @@ function crearServicio(repo, reloj, nuevoId) {
     return { codigo: u.codigo, nombre: u.nombre };
   }
 
-  return { entrar: entrar, salir: salir, usuarioDe: usuarioDe };
+  // ---- Filtros ----
+
+  function filtrosVivos() {
+    return repo.leer('Filtros').filter(function (f) { return !esVerdadero_(f.borrado); });
+  }
+
+  function filtroVivo(id) {
+    var f = repo.leer('Filtros').filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!f) throw new Error('No existe el filtro');
+    if (esVerdadero_(f.borrado)) throw new Error('El filtro está borrado');
+    f.cantidad = Number(f.cantidad) || 0;
+    f.minimo = Number(f.minimo) || 0;
+    return f;
+  }
+
+  function registrar(usuario, filtroId, tipo, cantidad, motivo, detalle) {
+    var id = nuevoId();
+    repo.agregar('Movimientos', {
+      id: id, fecha: reloj(), usuario: usuario.codigo, filtro_id: filtroId, tipo: tipo,
+      cantidad: cantidad, motivo: motivo || '', detalle: detalle || '', deshecho_por: ''
+    });
+    return id;
+  }
+
+  function datosValidos(datos, idPropio) {
+    var codigo = R_.normalizarCodigo(datos.codigo);
+    if (!codigo) throw new Error('Falta el código');
+    var tipo = deLista_(R_.TIPOS, datos.tipo, 'Tipo inválido');
+    var marca = deLista_(R_.MARCAS, datos.marca, 'Marca inválida');
+    var minimo = (datos.minimo === '' || datos.minimo == null)
+      ? R_.MINIMO_POR_DEFECTO : R_.validarCantidad(datos.minimo, { permitirCero: true });
+    var repetido = filtrosVivos().some(function (f) {
+      return String(f.id) !== String(idPropio) && R_.normalizarCodigo(f.codigo) === codigo;
+    });
+    if (repetido) throw new Error('Ya existe un filtro con ese código');
+    return { codigo: codigo, tipo: tipo, marca: marca, minimo: minimo };
+  }
+
+  function listarFiltros(token) {
+    usuarioDe(token);
+    return filtrosVivos().map(function (f) {
+      var cantidad = Number(f.cantidad) || 0, minimo = Number(f.minimo) || 0;
+      return {
+        id: String(f.id), codigo: String(f.codigo), tipo: f.tipo, marca: f.marca,
+        cantidad: cantidad, minimo: minimo, estado: R_.estadoStock(cantidad, minimo)
+      };
+    }).sort(function (a, b) { return a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0; });
+  }
+
+  function crearFiltro(token, datos) {
+    var u = usuarioDe(token);
+    var d = datosValidos(datos, null);
+    var cantidad = R_.validarCantidad(datos.cantidad, { permitirCero: true });
+    var ahora = reloj();
+    var id = nuevoId();
+    repo.agregar('Filtros', {
+      id: id, codigo: d.codigo, tipo: d.tipo, marca: d.marca, cantidad: cantidad,
+      minimo: d.minimo, borrado: false, creado: ahora, actualizado: ahora
+    });
+    registrar(u, id, 'alta', cantidad);
+    return { id: id };
+  }
+
+  function corregirFiltro(token, id, datos) {
+    var u = usuarioDe(token);
+    var f = filtroVivo(id);
+    var d = datosValidos(datos, id);
+    var antes = {}, despues = {};
+    ['codigo', 'tipo', 'marca', 'minimo'].forEach(function (c) {
+      if (String(f[c]) !== String(d[c])) { antes[c] = f[c]; despues[c] = d[c]; }
+    });
+    if (!Object.keys(despues).length) return;
+    despues.actualizado = reloj();
+    repo.actualizar('Filtros', f.id, despues);
+    delete despues.actualizado;
+    registrar(u, f.id, 'correccion', 0, '', JSON.stringify({ antes: antes, despues: despues }));
+  }
+
+  function borrarFiltro(token, id) {
+    var u = usuarioDe(token);
+    var f = filtroVivo(id);
+    repo.actualizar('Filtros', f.id, { borrado: true, actualizado: reloj() });
+    registrar(u, f.id, 'borrado', 0);
+  }
+
+  return {
+    entrar: entrar, salir: salir, usuarioDe: usuarioDe,
+    listarFiltros: listarFiltros, crearFiltro: crearFiltro,
+    corregirFiltro: corregirFiltro, borrarFiltro: borrarFiltro
+  };
 }
 
 if (typeof module !== 'undefined') module.exports = { crearServicio: crearServicio };
