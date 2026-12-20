@@ -107,3 +107,18 @@ test('sin sesión no se puede listar ni crear', () => {
   assert.throws(() => servicio.listarFiltros('x'), /SESION_VENCIDA/);
   assert.throws(() => servicio.crearFiltro('x', nuevo()), /SESION_VENCIDA/);
 });
+
+test('inicializarAltas crea el alta de los filtros cargados a mano y completa datos', () => {
+  const { servicio, repo } = armar({
+    Filtros: [
+      { id: 'x1', codigo: ' w 1 ', tipo: 'Aire', marca: 'WEGA', cantidad: 4, minimo: '', borrado: '' },
+      { id: 'x2', codigo: 'W2', tipo: 'Aire', marca: 'OTRO', cantidad: '', minimo: 3, borrado: '' }
+    ]
+  });
+  assert.deepStrictEqual(servicio.inicializarAltas(), { filtros: 2 });
+  const f = repo.leer('Filtros');
+  assert.deepStrictEqual(f.map(x => [x.codigo, x.cantidad, x.minimo, x.borrado]), [['W 1', 4, 1, false], ['W2', 0, 3, false]]);
+  const m = repo.leer('Movimientos');
+  assert.deepStrictEqual(m.map(x => [x.filtro_id, x.tipo, x.cantidad, x.usuario]), [['x1', 'alta', 4, 'carga inicial'], ['x2', 'alta', 0, 'carga inicial']]);
+  assert.deepStrictEqual(servicio.inicializarAltas(), { filtros: 0 }, 'correrla dos veces no duplica');
+});

@@ -237,7 +237,28 @@ function crearServicio(repo, reloj, nuevoId) {
       });
   }
 
+  // Carga inicial: para filtros pegados a mano en la planilla (sin movimientos).
+  function inicializarAltas() {
+    var conMovimientos = {};
+    repo.leer('Movimientos').forEach(function (m) { conMovimientos[String(m.filtro_id)] = true; });
+    var cuenta = 0;
+    repo.leer('Filtros').forEach(function (f) {
+      if (conMovimientos[String(f.id)]) return;
+      var cantidad = Number(f.cantidad) || 0;
+      var minimo = (f.minimo === '' || f.minimo == null) ? R_.MINIMO_POR_DEFECTO : Number(f.minimo);
+      var ahora = reloj();
+      repo.actualizar('Filtros', f.id, {
+        codigo: R_.normalizarCodigo(f.codigo), cantidad: cantidad, minimo: minimo,
+        borrado: esVerdadero_(f.borrado), creado: f.creado || ahora, actualizado: ahora
+      });
+      registrar({ codigo: 'carga inicial' }, f.id, 'alta', cantidad);
+      cuenta++;
+    });
+    return { filtros: cuenta };
+  }
+
   return {
+    inicializarAltas: inicializarAltas,
     ingresar: ingresar, usar: usar, ajustar: ajustar, deshacer: deshacer, historial: historial,
     entrar: entrar, salir: salir, usuarioDe: usuarioDe,
     listarFiltros: listarFiltros, crearFiltro: crearFiltro,
