@@ -147,3 +147,16 @@ WR 123     Comb.    WEGA      1   ← naranja (para pedir)
 - Mensajes de error y textos de la pantalla.
 - **Carga inicial:** si Alexis ya tiene una lista de filtros, se pega en la hoja `Filtros` siguiendo la guía, y la app genera los movimientos "alta" faltantes con una función de una sola vez. No hay pantalla de importar. *(Decisión del constructor.)*
 - Una guía corta para Alexis: cómo crear la planilla, pegar el script, publicarlo y cargar los usuarios.
+
+## 8. Agregado (20/12/2026): pantalla Movimientos entre fechas
+
+Aprobado por Alexis. Para controlar los movimientos de todos los filtros en un período.
+
+- Botón **Movimientos** en la pantalla principal.
+- **Desde / Hasta** (calendario), por defecto el mes actual. Se toman días completos en hora de Buenos Aires.
+- **Resumen por filtro:** lo que entró (ingresos), lo que se usó (usos) y los ajustes del período. Los movimientos deshechos y sus "deshacer" no cuentan. Ordenado por más usado.
+- **Detalle:** todos los movimientos del período, más nuevo primero, con fecha, código, tipo, cantidad, quién y motivo. Incluye filtros ya borrados.
+- Filtros en pantalla: tipo de movimiento, quién y código.
+- **Descargar para Excel:** baja el detalle filtrado como `.csv` (separado por `;`, con acentos bien), que Excel abre con doble clic. *(Decisión del constructor: CSV en vez de .xlsx, sin librerías extra.)*
+
+Enfoques considerados: armar el informe en una hoja nueva de la planilla (descartado: hay que entrar a Google Sheets, y la app es para el celular) o en la app (elegido).
