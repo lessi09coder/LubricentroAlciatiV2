@@ -2,10 +2,11 @@
   // Deben coincidir con supabase/functions/_shared/reglas.js (hay una prueba que lo verifica).
   var TIPOS = ['Aceite', 'Aire', 'Combustible', 'Habitáculo'];
   var MARCAS = ['WEGA', 'OTRO'];
+  var POR_COLUMNA = 10;
   var NOMBRES_CAMPO = { codigo: 'código', tipo: 'tipo', marca: 'marca', minimo: 'mínimo' };
   var NOMBRES_MOV = { alta: 'Alta', ingreso: 'Ingreso', uso: 'Uso', ajuste: 'Ajuste', correccion: 'Corrección', deshacer: 'Deshecho', borrado: 'Borrado' };
 
-  var estado = { token: localStorage.getItem('token'), nombre: localStorage.getItem('nombre') || '', filtros: [], actual: null, soloPedir: false };
+  var estado = { token: localStorage.getItem('token'), nombre: localStorage.getItem('nombre') || '', filtros: [], actual: null, soloPedir: false, expandidos: {} };
   var $ = function (id) { return document.getElementById(id); };
 
   function el(tag, props, hijos) {
@@ -111,16 +112,32 @@
       return (!q || normalizar(f.codigo).indexOf(q) >= 0) && (!tipo || f.tipo === tipo) &&
         (!marca || f.marca === marca) && (!estado.soloPedir || f.estado !== 'ok');
     });
-    var ul = $('lista');
-    ul.textContent = '';
-    visibles.forEach(function (f) {
-      var li = el('li', { class: f.estado, role: 'button', tabindex: '0' }, [
-        el('span', { class: 'cod', text: f.codigo }, [el('span', { class: 'det', text: f.tipo + ' · ' + f.marca })]),
-        el('span', { class: 'cant', text: String(f.cantidad) })
+    // Una columna por tipo, con hasta POR_COLUMNA filtros y un botón para ver el resto.
+    var cont = $('lista');
+    cont.textContent = '';
+    TIPOS.filter(function (t) { return !tipo || t === tipo; }).forEach(function (t) {
+      var deTipo = visibles.filter(function (f) { return f.tipo === t; });
+      var abierta = !!estado.expandidos[t];
+      var ul = el('ul', { class: 'lista' });
+      (abierta ? deTipo : deTipo.slice(0, POR_COLUMNA)).forEach(function (f) {
+        var li = el('li', { class: f.estado, role: 'button', tabindex: '0' }, [
+          el('span', { class: 'cod', text: f.codigo }, [el('span', { class: 'det', text: f.marca })]),
+          el('span', { class: 'cant', text: String(f.cantidad) })
+        ]);
+        li.addEventListener('click', function () { abrirFiltro(f.id); });
+        li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') abrirFiltro(f.id); });
+        ul.appendChild(li);
+      });
+      var col = el('section', { class: 'columna', 'data-tipo': t }, [
+        el('h3', { text: t + ' (' + deTipo.length + ')' }), ul,
+        deTipo.length ? null : el('p', { class: 'vacio', text: 'Ninguno' })
       ]);
-      li.addEventListener('click', function () { abrirFiltro(f.id); });
-      li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') abrirFiltro(f.id); });
-      ul.appendChild(li);
+      if (deTipo.length > POR_COLUMNA) {
+        var mas = el('button', { type: 'button', class: 'ver-mas', text: abierta ? 'Ver menos' : 'Ver todos (' + deTipo.length + ')' });
+        mas.addEventListener('click', function () { estado.expandidos[t] = !abierta; pintarLista(); });
+        col.appendChild(mas);
+      }
+      cont.appendChild(col);
     });
     $('lista-vacia').hidden = visibles.length > 0;
   }

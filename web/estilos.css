@@ -8,6 +8,19 @@
   [hidden] { display: none !important; }
   body { margin: 0; font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fondo); color: var(--texto); }
   main { max-width: 640px; margin: 0 auto; padding: 12px 14px 96px; }
+  /* La pantalla principal usa más ancho para las 4 columnas; el resto queda angosto. */
+  main:has(#vista-lista:not([hidden])) { max-width: 1200px; }
+  .columnas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  @media (min-width: 900px) { .columnas { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .columna { background: rgba(19,34,58,.5); border: 1px solid var(--borde); border-radius: 10px; padding: 8px; min-width: 0; }
+  .columna h3 { margin: 2px 4px 8px; color: var(--texto); }
+  .columna .lista { margin: 0; }
+  .columna .vacio { font-size: 15px; margin: 8px 0; }
+  .columna .lista li { gap: 6px; min-height: 52px; padding: 6px 8px; }
+  .columna .cod { overflow-wrap: break-word; }
+  .columna .cant { min-width: 0; font-size: 20px; }
+  @media (max-width: 600px) { .columnas { gap: 6px; } .columna { padding: 5px; } .columna .cod { font-size: 15px; } .columna .lista li { border-left-width: 4px; } }
+  .ver-mas { width: 100%; min-height: 40px; margin-top: 2px; font-size: 15px; color: var(--verde); background: transparent; }
   h1 { font-size: 26px; margin: 40px 0 24px; }
   h2 { font-size: 24px; margin: 8px 0 2px; }
   h3 { font-size: 17px; margin: 24px 0 8px; color: var(--suave); }
