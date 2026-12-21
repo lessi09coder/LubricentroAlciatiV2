@@ -28,6 +28,7 @@
   .aviso.activo { background: var(--naranja); color: #2b1700; }
   .filtros-lista { display: flex; gap: 8px; }
   .filtros-lista select { flex: 1; }
+  .descarga { width: 100%; margin-top: 12px; }
   #buscar { margin: 0 0 8px; }
   .lista, .historial { list-style: none; margin: 12px 0 0; padding: 0; }
   .lista li { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px; margin-bottom: 6px; background: var(--caja); border: 1px solid var(--borde); border-radius: 10px; border-left: 6px solid var(--borde); cursor: pointer; }
