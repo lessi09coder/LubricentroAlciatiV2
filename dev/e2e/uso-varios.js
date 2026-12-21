@@ -11,7 +11,6 @@ const { chromium } = require('playwright');
   await p.goto('http://localhost:8080');
   await p.fill('[name=codigo]', 'A1'); await p.fill('[name=clave]', '1234'); await p.click('#form-entrar button');
   await p.waitForSelector('#lista li');
-  ok((await p.$$('#codigos option')).length === 6, 'sugerencias con los 6 filtros');
 
   await p.click('#btn-uso');
   ok(await p.isVisible('#form-uso') && (await p.$$('#uso-filas .fila-uso')).length === 1, 'abre con una fila');
@@ -27,7 +26,7 @@ const { chromium } = require('playwright');
   await p.fill(fila(1) + ' [name=cantidad]', '1');
   await p.fill(fila(2) + ' [name=codigo]', 'NO EXISTE');
   await p.click('#form-uso button[type=submit]');
-  ok((await p.textContent('#error-uso')) === 'No existe el filtro NO EXISTE', 'avisa código inexistente');
+  ok((await p.textContent('#error-uso')) === 'No existe el filtro NO EXISTE. Elegilo de la lista.', 'avisa código inexistente');
   await p.fill(fila(2) + ' [name=codigo]', 'W 950');
   await p.click('#form-uso button[type=submit]');
   ok((await p.textContent('#error-uso')) === 'W 950 está repetido', 'avisa repetido');

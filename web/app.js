@@ -89,7 +89,7 @@
   // ---- Lista ----
   function cargarLista() {
     $('error-lista').textContent = '';
-    return llamar('listarFiltros', estado.token).then(function (l) { estado.filtros = l; pintarLista(); pintarCodigos(); });
+    return llamar('listarFiltros', estado.token).then(function (l) { estado.filtros = l; pintarLista(); });
   }
 
   function irALista() {
@@ -150,20 +150,70 @@
   $('aviso-pedir').addEventListener('click', function () { estado.soloPedir = !estado.soloPedir; pintarLista(); });
   $('btn-nuevo').addEventListener('click', function () { abrirForm('nuevo'); });
 
-  // ---- Registrar uso de 1 a 4 filtros desde la pantalla principal ----
-  var MAX_USO = 4;
+  // ---- Registrar uso o ingreso de varios filtros desde la pantalla principal ----
+  var MODOS = {
+    uso: { titulo: 'Registrar uso', max: 4, fn: 'usar', listo: '✓ Uso registrado: ', controlarStock: true },
+    ingreso: { titulo: 'Registrar ingreso', max: 10, fn: 'ingresar', listo: '✓ Ingreso registrado: ', controlarStock: false }
+  };
+  var modo = null;
 
-  function pintarCodigos() {
-    var dl = $('codigos');
-    dl.textContent = '';
-    estado.filtros.forEach(function (f) {
-      dl.appendChild(el('option', { value: f.codigo, label: f.tipo + ' · ' + f.marca + ' · hay ' + f.cantidad }));
+  // Para comparar códigos sin importar espacios, barras ni guiones: "w712" encuentra "W 712/75".
+  function clave(t) { return normalizar(t).replace(/[^A-Z0-9]/g, ''); }
+
+  // Los filtros más parecidos a lo escrito: primero el exacto, después los que empiezan igual, después los que lo contienen.
+  function sugerencias(texto) {
+    var q = clave(texto);
+    if (!q) return [];
+    return estado.filtros.map(function (f) {
+      var k = clave(f.codigo), i = k.indexOf(q);
+      return { f: f, puntos: k === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : -1, largo: k.length };
+    }).filter(function (x) { return x.puntos >= 0; }).sort(function (a, b) {
+      return a.puntos - b.puntos || a.largo - b.largo || (a.f.codigo < b.f.codigo ? -1 : 1);
+    }).slice(0, 6).map(function (x) { return x.f; });
+  }
+
+  function campoCodigo() {
+    var input = el('input', { name: 'codigo', placeholder: 'Código', autocomplete: 'off', autocapitalize: 'characters', role: 'combobox', 'aria-autocomplete': 'list' });
+    var lista = el('ul', { class: 'sugerencias', role: 'listbox', hidden: '' });
+    var opciones = [], marcada = -1;
+    function cerrar() { lista.hidden = true; marcada = -1; }
+    function elegir(f) {
+      input.value = f.codigo; cerrar();
+      var cant = input.closest('.fila-uso').querySelector('[name=cantidad]');
+      cant.focus(); cant.select();
+    }
+    function marcar(i) {
+      marcada = i;
+      Array.prototype.forEach.call(lista.children, function (li, j) { li.classList.toggle('marcada', j === i); });
+    }
+    function abrir() {
+      opciones = sugerencias(input.value);
+      lista.textContent = '';
+      opciones.forEach(function (f) {
+        var li = el('li', { role: 'option' }, [
+          el('strong', { text: f.codigo }), el('small', { text: f.tipo + ' · ' + f.marca + ' · hay ' + f.cantidad })
+        ]);
+        li.addEventListener('mousedown', function (ev) { ev.preventDefault(); elegir(f); });
+        lista.appendChild(li);
+      });
+      lista.hidden = opciones.length === 0;
+      marcar(opciones.length ? 0 : -1);
+    }
+    input.addEventListener('input', abrir);
+    input.addEventListener('blur', cerrar);
+    input.addEventListener('keydown', function (ev) {
+      if (lista.hidden) return;
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); marcar(Math.min(marcada + 1, opciones.length - 1)); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); marcar(Math.max(marcada - 1, 0)); }
+      else if (ev.key === 'Enter' && marcada >= 0) { ev.preventDefault(); elegir(opciones[marcada]); }
+      else if (ev.key === 'Escape') cerrar();
     });
+    return el('label', { text: 'Filtro', class: 'campo-codigo' }, [input, lista]);
   }
 
   function filaUso() {
     var fila = el('div', { class: 'fila-uso' }, [
-      el('label', { text: 'Filtro' }, [el('input', { name: 'codigo', list: 'codigos', placeholder: 'Código', autocomplete: 'off', autocapitalize: 'characters' })]),
+      campoCodigo(),
       el('label', { text: 'Cant.' }, [el('input', { name: 'cantidad', value: '1', inputmode: 'numeric', pattern: '[0-9]*' })]),
       el('button', { type: 'button', class: 'quitar', 'aria-label': 'Quitar', text: '✕' })
     ]);
@@ -173,7 +223,7 @@
 
   function actualizarFilasUso() {
     var filas = $('uso-filas').children;
-    $('uso-mas').hidden = filas.length >= MAX_USO;
+    $('uso-mas').hidden = filas.length >= MODOS[modo].max;
     Array.prototype.forEach.call(filas, function (f) { f.querySelector('.quitar').style.visibility = filas.length > 1 ? '' : 'hidden'; });
   }
 
@@ -184,21 +234,25 @@
     fila.querySelector('input').focus();
   }
 
-  function abrirUso() {
+  function abrirUso(m) {
+    modo = m;
+    $('uso-titulo').textContent = MODOS[m].titulo;
+    $('uso-guardar').textContent = m === 'uso' ? 'Guardar uso' : 'Guardar ingreso';
+    $('form-uso').className = 'panel-uso ' + m;
     $('uso-ok').hidden = true;
     $('error-uso').textContent = '';
     $('uso-filas').textContent = '';
     $('form-uso').hidden = false;
-    $('btn-uso').hidden = true;
+    $('botones-mov').hidden = true;
     agregarFilaUso();
   }
 
   function cerrarUso() {
     $('form-uso').hidden = true;
-    $('btn-uso').hidden = false;
+    $('botones-mov').hidden = false;
   }
 
-  // Revisa las filas contra el stock y devuelve [{ filtro, cantidad }] o tira un error con el motivo.
+  // Revisa las filas (y el stock si es un uso) y devuelve [{ filtro, cantidad }] o tira un error con el motivo.
   function pedidoUso() {
     var vistos = {}, pedido = [];
     Array.prototype.forEach.call($('uso-filas').children, function (fila) {
@@ -206,29 +260,30 @@
       var cant = fila.querySelector('[name=cantidad]').value.trim();
       if (!codigo) return;
       var f = estado.filtros.filter(function (x) { return normalizar(x.codigo) === codigo; })[0];
-      if (!f) throw new Error('No existe el filtro ' + codigo);
+      if (!f) throw new Error('No existe el filtro ' + codigo + '. Elegilo de la lista.');
       if (vistos[f.id]) throw new Error(f.codigo + ' está repetido');
       vistos[f.id] = true;
       if (!/^\d+$/.test(cant) || Number(cant) < 1) throw new Error('Cantidad inválida para ' + f.codigo);
-      if (Number(cant) > f.cantidad) throw new Error('De ' + f.codigo + ' hay solo ' + f.cantidad);
+      if (MODOS[modo].controlarStock && Number(cant) > f.cantidad) throw new Error('De ' + f.codigo + ' hay solo ' + f.cantidad);
       pedido.push({ filtro: f, cantidad: Number(cant) });
     });
     if (!pedido.length) throw new Error('Elegí al menos un filtro');
     return pedido;
   }
 
-  $('btn-uso').addEventListener('click', abrirUso);
+  $('btn-uso').addEventListener('click', function () { abrirUso('uso'); });
+  $('btn-ingreso').addEventListener('click', function () { abrirUso('ingreso'); });
   $('uso-mas').addEventListener('click', agregarFilaUso);
   $('uso-cancelar').addEventListener('click', cerrarUso);
 
   $('form-uso').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var err = $('error-uso'), hechos = [], pedido;
+    var err = $('error-uso'), hechos = [], pedido, m = MODOS[modo];
     err.textContent = '';
     try { pedido = pedidoUso(); } catch (e) { err.textContent = e.message; return; }
     var cadena = pedido.reduce(function (p, item) {
       return p.then(function () {
-        return llamar('usar', estado.token, item.filtro.id, item.cantidad).then(function () {
+        return llamar(m.fn, estado.token, item.filtro.id, item.cantidad).then(function () {
           hechos.push(item.filtro.codigo + ' × ' + item.cantidad);
         }).catch(function (e) {
           e.message = (hechos.length ? 'Se registró ' + hechos.join(', ') + '. ' : '') + 'No se pudo registrar ' + item.filtro.codigo + ': ' + e.message;
@@ -238,7 +293,7 @@
     }, Promise.resolve());
     conBoton(ev.target.querySelector('button[type=submit]'), cadena).then(function () {
       cerrarUso();
-      $('uso-ok').textContent = '✓ Uso registrado: ' + hechos.join(', ');
+      $('uso-ok').textContent = m.listo + hechos.join(', ');
       $('uso-ok').hidden = false;
       return cargarLista();
     }).catch(function (e) {
@@ -247,7 +302,6 @@
     });
   });
 
-  // ---- Ficha ----
   function abrirFiltro(id) {
     estado.actual = estado.filtros.filter(function (f) { return f.id === id; })[0];
     if (!estado.actual) return;
