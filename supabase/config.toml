@@ -1,5 +1,5 @@
 # Configuración mínima para la CLI de Supabase.
-project_id = "lubricentro-alciati"
+project_id = "pjfpzljaelwkmxgnaznw"
 
 [functions.api]
 # La app tiene su propio login (código + clave); la función no exige el JWT de Supabase.

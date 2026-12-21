@@ -4,7 +4,7 @@ La app tiene dos partes:
 - **La página**, que se publica sola en GitHub Pages cada vez que se sube un cambio a GitHub.
 - **Los datos**, que se guardan en una base de datos gratuita de Supabase.
 
-Esto se hace una sola vez y lleva unos 20 minutos.
+Esto se hace una sola vez. **Ya está hecho:** el proyecto de Supabase `lubricentro-alciati-stock` (São Paulo, ref `pjfpzljaelwkmxgnaznw`), las tablas, la función `api` y `web/config.js`. Los pasos 1, 2, 4 y 5 quedan como referencia por si hay que rehacerlo; falta cargar los usuarios (paso 3) y activar Pages (paso 6).
 
 ## 1. Crear el proyecto en Supabase
 
