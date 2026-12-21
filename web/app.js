@@ -373,10 +373,28 @@
     var f = $('form-movs');
     var csv = aCsv(['Fecha', 'Código', 'Tipo', 'Cantidad', 'Quién', 'Motivo', 'Deshecho'],
       detalleFiltrado().map(function (m) { return [m.fecha, m.codigo, NOMBRES_MOV[m.tipo], m.cantidad, m.usuarioNombre, m.motivo, m.deshecho ? 'sí' : '']; }));
+    bajarArchivo(csv, 'movimientos_' + f.desde.value + '_a_' + f.hasta.value + '.csv');
+  });
+
+  function bajarArchivo(csv, nombre) {
     var url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    var a = el('a', { href: url, download: 'movimientos_' + f.desde.value + '_a_' + f.hasta.value + '.csv' });
+    var a = el('a', { href: url, download: nombre });
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+  }
+
+  // Stock actual de todos los filtros, recién traído del servidor.
+  var ESTADOS = { ok: 'OK', pedir: 'Pedir', sin_stock: 'Sin stock' };
+  $('btn-stock-excel').addEventListener('click', function () {
+    var b = $('btn-stock-excel');
+    b.disabled = true;
+    cargarLista().then(function () {
+      var csv = aCsv(['Código', 'Tipo', 'Marca', 'Cantidad', 'Mínimo', 'Estado'],
+        estado.filtros.map(function (f) { return [f.codigo, f.tipo, f.marca, f.cantidad, f.minimo, ESTADOS[f.estado] || f.estado]; }));
+      var hoy = new Date(), dos = function (n) { return (n < 10 ? '0' : '') + n; };
+      bajarArchivo(csv, 'stock_' + hoy.getFullYear() + '-' + dos(hoy.getMonth() + 1) + '-' + dos(hoy.getDate()) + '.csv');
+    }).catch(function (e) { if (e.message !== 'SESION_VENCIDA') $('error-lista').textContent = e.message; })
+      .finally(function () { b.disabled = false; });
   });
 
   // ---- Inicio ----
