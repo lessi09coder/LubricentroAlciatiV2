@@ -3,8 +3,8 @@
   "short_name": "Filtros",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f4f5f7",
-  "theme_color": "#1f5fbf",
+  "background_color": "#0b1526",
+  "theme_color": "#0b1526",
   "lang": "es-AR",
   "icons": [
     { "src": "icono.svg", "sizes": "any", "type": "image/svg+xml" },
