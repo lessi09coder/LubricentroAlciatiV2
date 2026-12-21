@@ -1,75 +1,74 @@
 # Cómo poner en marcha la app de stock de filtros
 
-Lleva unos 15 minutos. Solo necesitás tu cuenta de Google y una computadora.
+La app tiene dos partes:
+- **La página**, que se publica sola en GitHub Pages cada vez que se sube un cambio a GitHub.
+- **Los datos**, que se guardan en una base de datos gratuita de Supabase.
 
-## 1. Crear la planilla
+Esto se hace una sola vez y lleva unos 20 minutos.
 
-1. Entrá a [sheets.new](https://sheets.new). Se abre una planilla nueva.
-2. Arriba a la izquierda, cambiale el nombre por **Stock de filtros**.
+## 1. Crear el proyecto en Supabase
 
-## 2. Pegar el programa
+1. Entrá a [supabase.com](https://supabase.com) y creá una cuenta. Podés usar **Continue with GitHub**.
+2. Tocá **New project**:
+   - **Name:** `lubricentro-alciati`
+   - **Database password:** tocá **Generate a password** y guardala en un lugar seguro. La app no la usa, pero te sirve si algún día hay que entrar a la base.
+   - **Region:** **South America (São Paulo)**, que es la más cercana.
+   - Plan **Free**.
+3. Esperá un par de minutos a que diga que el proyecto está listo.
 
-1. En la planilla, andá a **Extensiones → Apps Script**. Se abre el editor en otra pestaña.
-2. A la izquierda vas a ver un archivo `Código.gs`. Borrá todo lo que tiene adentro.
-3. Creá estos 8 archivos con el botón **+** (al lado de "Archivos") y pegá en cada uno el contenido del archivo con el mismo nombre de la carpeta `src`:
+## 2. Crear las tablas
 
-   | Tipo en el botón + | Nombre (sin extensión) | Contenido de |
-   |---|---|---|
-   | Secuencia de comandos | `Reglas` | `src/Reglas.js` |
-   | Secuencia de comandos | `Repo` | `src/Repo.js` |
-   | Secuencia de comandos | `Servicio` | `src/Servicio.js` |
-   | (usá el `Código.gs` que ya está) | `Código` | `src/Codigo.js` |
-   | HTML | `Index` | `src/Index.html` |
-   | HTML | `Estilos` | `src/Estilos.html` |
-   | HTML | `Csv` | `src/Csv.html` |
-   | HTML | `Cliente` | `src/Cliente.html` |
+1. En el menú de la izquierda, entrá a **SQL Editor** y tocá **New query**.
+2. Pegá todo el contenido de `supabase/migrations/20261221000000_esquema.sql` y tocá **Run**. Tiene que decir *Success. No rows returned*.
+3. En **Table Editor** vas a ver las tablas `usuarios`, `filtros`, `movimientos` y `sesiones`.
 
-4. Andá a **Configuración del proyecto** (el engranaje ⚙ a la izquierda) y tildá **Mostrar el archivo de manifiesto "appsscript.json" en el editor**.
-5. Volvé al editor, abrí `appsscript.json`, borrá su contenido y pegá el de `src/appsscript.json`.
-6. Guardá con el ícono del disquete (o Ctrl+S).
+## 3. Cargar los usuarios
 
-## 3. Preparar las hojas
+En **Table Editor → usuarios → Insert → Insert row**, cargá una fila por persona:
 
-1. Arriba, en la lista de funciones, elegí **prepararPlanilla** y tocá **Ejecutar**.
-2. Google te va a pedir permiso. Tocá **Revisar permisos**, elegí tu cuenta, después **Configuración avanzada → Ir a Stock de filtros (no seguro)** y **Permitir**. Dice "no seguro" porque el programa lo hiciste vos y Google no lo revisó; solo puede tocar esta planilla.
-3. Volvé a la planilla: ahora tiene las hojas **Usuarios**, **Filtros**, **Movimientos** y **Sesiones**.
+| Campo | Qué poner |
+|---|---|
+| codigo | Lo que la persona escribe para entrar, por ejemplo `A1` |
+| nombre | Su nombre |
+| clave | 4 números, por ejemplo `0123` |
 
-## 4. Cargar los usuarios
+El resto de los campos se completa solo. Para sacarle el acceso a alguien, poné `activo` en `false`.
 
-En la hoja **Usuarios**, una fila por persona (máximo las 3 que van a usarla):
+## 4. Subir la función del servidor
 
-| codigo | nombre | clave | activo | intentos_fallidos | bloqueado_hasta |
-|---|---|---|---|---|---|
-| A1 | Alexis | 1234 | si | 0 | |
+Esto se hace una vez desde la computadora, en la carpeta `app-stock-filtros`:
 
-- **codigo**: lo que cada uno escribe para entrar. Corto, por ejemplo sus iniciales.
-- **clave**: 4 números. La columna ya está como texto, así que `0123` se guarda bien.
-- **activo**: `si`. Para sacarle el acceso a alguien, poné `no`.
-- Dejá las dos últimas columnas en 0 y vacía; la app las usa sola.
+1. Ejecutá `npx supabase login`. Se abre el navegador para que autorices.
+2. Ejecutá `npx supabase functions deploy api --project-ref TU-REF --no-verify-jwt`.
+   - `TU-REF` es el código del proyecto. Lo ves en la dirección del panel de Supabase: `supabase.com/dashboard/project/TU-REF`.
 
-## 5. Si ya tenés filtros anotados (opcional)
+## 5. Conectar la página con Supabase
 
-1. En la hoja **Filtros**, pegá una fila por filtro completando **codigo**, **tipo** (Aceite, Aire, Combustible o Habitáculo), **marca** (WEGA u OTRO), **cantidad** y, si querés, **minimo** (vacío = 1). Dejá vacías las demás columnas.
-2. En el editor de Apps Script, elegí **inicializarAltas** y tocá **Ejecutar**. Completa lo que falta y deja registrada la cantidad inicial de cada uno. Si la corrés dos veces no duplica nada.
+1. Abrí `web/config.js` y cambiá `TU-PROYECTO` por tu `TU-REF`. Te queda algo así:
+   `API_URL: 'https://abcdefghijkl.supabase.co/functions/v1/api'`
+2. Guardá, y en la carpeta ejecutá `git commit -am "configurar Supabase"` y después `git push`.
 
-## 6. Publicar la app
+## 6. Activar GitHub Pages (una sola vez)
 
-1. En el editor: **Implementar → Nueva implementación**.
-2. En el engranaje de "Seleccionar tipo", elegí **Aplicación web**.
-3. **Ejecutar como: Yo**. **Quién tiene acceso: Cualquier persona**.
-4. Tocá **Implementar** y copiá la **URL de la aplicación web**. Ese es el link de la app.
-
-"Cualquier persona" significa que cualquiera con el link ve la pantalla de entrada; sin código y clave no ve nada.
+1. En GitHub, entrá al repositorio → **Settings → Pages**.
+2. En **Source**, elegí **GitHub Actions**.
+3. Andá a la pestaña **Actions**. Cuando "Publicar la página" quede en verde (tarda un par de minutos), la app estará en:
+   **https://lessi09coder.github.io/LubricentroAlciatiV2/**
 
 ## 7. En el celular
 
-1. Mandales el link a los otros dos (por WhatsApp, por ejemplo).
-2. Abrilo en el celular y agregalo a la pantalla de inicio:
-   - **Android (Chrome):** menú ⋮ → **Agregar a la pantalla principal**.
+1. Abrí ese link y entrá con tu código y clave.
+2. Instalala como app:
+   - **Android (Chrome):** menú ⋮ → **Instalar app** o **Agregar a la pantalla principal**.
    - **iPhone (Safari):** botón compartir → **Agregar a inicio**.
+3. Pasales el link a los otros dos.
 
-Arriba de la app aparece una franja de Google que dice que la creó otro usuario. Es normal.
+## Si algo no anda
 
-## Si cambiás algo del programa después
+- **"No se pudo conectar"** al entrar: revisá que `web/config.js` tenga bien el `TU-REF` y que el paso 4 haya terminado sin error.
+- **El proyecto de Supabase se pausó** porque pasaron 7 días sin uso: entrá al panel de Supabase y tocá **Restore project**. Los datos no se pierden.
+- **Ver o corregir datos a mano:** en Supabase, **Table Editor**.
 
-Pegá el archivo nuevo, guardá, y andá a **Implementar → Gestionar implementaciones → ✏ Editar → Versión: Nueva versión → Implementar**. El link sigue siendo el mismo.
+## Para cambios futuros
+
+Cada `git push` a `main` vuelve a publicar la página. Si cambió algo en `supabase/functions`, repetí el paso 4.2.

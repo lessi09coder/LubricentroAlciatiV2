@@ -1,4 +1,3 @@
-<script>
 // Arma un CSV que Excel (configuración argentina) abre bien: separado por ";", con BOM para los acentos.
 function aCsv(encabezados, filas) {
   function celda(v) {
@@ -10,4 +9,3 @@ function aCsv(encabezados, filas) {
   }
   return '\uFEFF' + [encabezados].concat(filas).map(function (f) { return f.map(celda).join(';'); }).join('\r\n') + '\r\n';
 }
-</script>

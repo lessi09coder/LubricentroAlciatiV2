@@ -43,15 +43,15 @@ test('constantes del diseño', () => {
 });
 
 test('la pantalla usa los mismos tipos y marcas que las reglas', () => {
-  const html = require('fs').readFileSync(require('path').join(__dirname, '../src/Cliente.html'), 'utf8');
+  const html = require('fs').readFileSync(require('path').join(__dirname, '../web/app.js'), 'utf8');
   assert.ok(html.includes('var TIPOS = ' + JSON.stringify(R.TIPOS).replace(/"/g, "'").replace(/,/g, ', ') + ';'));
   assert.ok(html.includes('var MARCAS = ' + JSON.stringify(R.MARCAS).replace(/"/g, "'").replace(/,/g, ', ') + ';'));
 });
 
-// aCsv vive en la página (src/Csv.html); se carga acá para probarla.
+// aCsv vive en la página (web/csv.js); se carga acá para probarla.
 function cargarACsv() {
   const fs = require('fs'), vm = require('vm'), path = require('path');
-  const html = fs.readFileSync(path.join(__dirname, '../src/Csv.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../web/csv.js'), 'utf8');
   const ctx = {};
   vm.runInNewContext(html.replace(/<\/?script>/g, ''), ctx);
   return ctx.aCsv;

@@ -1,10 +1,14 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <base target="_top">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <?!= include('Estilos'); ?>
+  <title>Stock de filtros</title>
+  <meta name="theme-color" content="#1f5fbf">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icono-192.png">
+  <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
   <main id="app">
@@ -100,7 +104,8 @@
       <form id="form-accion"></form>
     </section>
   </main>
-  <?!= include('Csv'); ?>
-  <?!= include('Cliente'); ?>
+  <script src="config.js"></script>
+  <script src="csv.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

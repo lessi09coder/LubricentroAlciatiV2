@@ -1,10 +1,11 @@
-// Servidor de prueba: sirve la página con un google.script.run falso
-// que usa el servicio real sobre datos en memoria. Uso: node dev/servidor.js
+// Servidor de prueba: sirve web/ y responde /api con el servicio real sobre datos en memoria.
+// Uso: node dev/servidor.js  → http://localhost:8080 (usuario A1, clave 1234)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { crearRepoMemoria } = require('../src/Repo.js');
-const { crearServicio } = require('../src/Servicio.js');
+const { crearRepoMemoria } = require('../supabase/functions/_shared/repo.js');
+const { crearServicio } = require('../supabase/functions/_shared/servicio.js');
+const { FUNCIONES_PUBLICAS } = require('../supabase/functions/_shared/ejecutar.js');
 
 const repo = crearRepoMemoria({
   Usuarios: [{ codigo: 'A1', nombre: 'Alexis', clave: '1234', activo: true, intentos_fallidos: 0, bloqueado_hasta: '' }]
@@ -17,41 +18,30 @@ const { token } = servicio.entrar('A1', '1234');
   .forEach(([codigo, tipo, marca, cantidad, minimo]) => servicio.crearFiltro(token, { codigo, tipo, marca, cantidad, minimo }));
 servicio.salir(token);
 
-const src = (f) => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
-const falso = `<script>
-window.google = { script: { run: (function crear(ok, mal) {
-  return new Proxy({}, { get: function (_, fn) {
-    if (fn === 'withSuccessHandler') return function (h) { return crear(h, mal); };
-    if (fn === 'withFailureHandler') return function (h) { return crear(ok, h); };
-    return function () {
-      fetch('/api/' + fn, { method: 'POST', body: JSON.stringify(Array.from(arguments)) })
-        .then(function (r) { return r.json(); })
-        .then(function (r) { setTimeout(function () { r.error ? mal && mal({ message: 'Error: ' + r.error }) : ok && ok(r.ok); }, 400); });
-    };
-  } });
-})() } };
-</script>`;
-
-function pagina() {
-  return src('Index.html')
-    .replace("<?!= include('Estilos'); ?>", src('Estilos.html'))
-    .replace("<?!= include('Csv'); ?>", src('Csv.html'))
-    .replace("<?!= include('Cliente'); ?>", falso + src('Cliente.html'));
-}
+const WEB = path.join(__dirname, '../web');
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
 http.createServer((req, res) => {
-  if (req.method === 'POST' && req.url.startsWith('/api/')) {
+  if (req.method === 'POST' && req.url === '/api') {
     let body = '';
     req.on('data', (c) => (body += c));
     req.on('end', () => {
-      const fn = req.url.slice(5);
+      const { fn, args } = JSON.parse(body);
       let out;
-      try { out = { ok: servicio[fn](...JSON.parse(body)) ?? null }; } catch (e) { out = { error: e.message }; }
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(out));
+      if (!FUNCIONES_PUBLICAS.includes(fn)) out = { error: 'Función desconocida' };
+      else try { out = { ok: servicio[fn](...args) ?? null }; } catch (e) { out = { error: e.message }; }
+      setTimeout(() => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(out)); }, 300);
     });
     return;
   }
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.end(pagina());
+  const url = req.url.split('?')[0];
+  if (url === '/config.js') {
+    res.setHeader('Content-Type', TIPOS['.js']);
+    return res.end("window.CONFIG = { API_URL: '/api' };");
+  }
+  const archivo = path.join(WEB, url === '/' ? 'index.html' : path.normalize(url).replace(/^(\.\.[/\\])+/, ''));
+  if (!archivo.startsWith(WEB) || !fs.existsSync(archivo)) { res.statusCode = 404; return res.end('no'); }
+  res.setHeader('Content-Type', TIPOS[path.extname(archivo)] || 'application/octet-stream');
+  res.end(fs.readFileSync(archivo));
 }).listen(process.env.PORT || 8080, () => console.log('http://localhost:' + (process.env.PORT || 8080) + '  (usuario A1, clave 1234)'));

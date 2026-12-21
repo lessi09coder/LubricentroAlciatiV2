@@ -1,6 +1,5 @@
-<script>
 (function () {
-  // Deben coincidir con Reglas.js (hay una prueba que lo verifica).
+  // Deben coincidir con supabase/functions/_shared/reglas.js (hay una prueba que lo verifica).
   var TIPOS = ['Aceite', 'Aire', 'Combustible', 'Habitáculo'];
   var MARCAS = ['WEGA', 'OTRO'];
   var NOMBRES_CAMPO = { codigo: 'código', tipo: 'tipo', marca: 'marca', minimo: 'mínimo' };
@@ -27,14 +26,17 @@
     window.scrollTo(0, 0);
   }
 
-  // Llama a una función del servidor. Devuelve una promesa.
+  // Llama a una función del servidor (la función "api" de Supabase). Devuelve una promesa.
   function llamar(fn) {
     var args = Array.prototype.slice.call(arguments, 1);
-    return new Promise(function (ok, mal) {
-      var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) {
-        mal(new Error(e && e.message ? e.message.replace(/^Error:\s*/, '') : 'No se pudo conectar. Probá de nuevo.'));
-      });
-      r[fn].apply(r, args);
+    return fetch(window.CONFIG.API_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fn: fn, args: args })
+    }).then(function (r) { return r.json(); }, function () {
+      throw new Error('No se pudo conectar. Revisá internet y probá de nuevo.');
+    }).then(function (r) {
+      if (r && 'ok' in r) return r.ok;
+      throw new Error((r && r.error) || 'No se pudo conectar. Probá de nuevo.');
     }).catch(function (e) {
       if (e.message === 'SESION_VENCIDA') { cerrarSesion('Tu sesión venció. Entrá de nuevo.'); }
       throw e;
@@ -380,4 +382,3 @@
   // ---- Inicio ----
   if (estado.token) irALista(); else mostrar('entrar');
 })();
-</script>
