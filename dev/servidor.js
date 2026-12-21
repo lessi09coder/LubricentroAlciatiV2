@@ -16,6 +16,8 @@ const { token } = servicio.entrar('A1', '1234');
 [['W 712/75', 'Aceite', 'WEGA', 8, 2], ['FAP 2200', 'Aire', 'OTRO', 0, 1], ['WR 123', 'Combustible', 'WEGA', 1, 1],
  ['AKX 1035', 'Habitáculo', 'WEGA', 4, 1], ['W 950', 'Aceite', 'OTRO', 2, 3], ['FAP 3000', 'Aire', 'WEGA', 12, 2]]
   .forEach(([codigo, tipo, marca, cantidad, minimo]) => servicio.crearFiltro(token, { codigo, tipo, marca, cantidad, minimo }));
+// MUCHOS=1 agrega 12 filtros de aceite más, para probar el "Ver todos" de las columnas.
+if (process.env.MUCHOS) for (let i = 1; i <= 12; i++) servicio.crearFiltro(token, { codigo: 'WO ' + (100 + i), tipo: 'Aceite', marca: 'WEGA', cantidad: i, minimo: 1 });
 servicio.salir(token);
 
 const WEB = path.join(__dirname, '../web');
