@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const R = require('../src/Reglas.js');
+const R = require('../supabase/functions/_shared/reglas.js');
 
 test('normalizarCodigo pasa a mayúsculas, recorta y colapsa espacios', () => {
   assert.strictEqual(R.normalizarCodigo('  w 712/75 '), 'W 712/75');

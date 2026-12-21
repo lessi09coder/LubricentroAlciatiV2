@@ -1,6 +1,6 @@
 // Servicio: toda la lógica de la app. No conoce Google; recibe un repositorio.
 
-var R_ = (typeof require !== 'undefined') ? require('./Reglas.js') : globalThis;
+import * as R_ from './reglas.js';
 
 var HORA_ARGENTINA_MS_ = -3 * 3600000; // Argentina no usa horario de verano
 
@@ -44,7 +44,7 @@ function aFecha_(valor) {
   return isNaN(d.getTime()) ? null : d;
 }
 
-function crearServicio(repo, reloj, nuevoId) {
+export function crearServicio(repo, reloj, nuevoId) {
   function buscarUsuario(codigo) {
     var c = R_.normalizarCodigo(codigo);
     return repo.leer('Usuarios').filter(function (u) { return R_.normalizarCodigo(u.codigo) === c; })[0] || null;
@@ -313,4 +313,3 @@ function crearServicio(repo, reloj, nuevoId) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { crearServicio: crearServicio };

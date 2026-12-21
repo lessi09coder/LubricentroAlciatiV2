@@ -1,5 +1,10 @@
 {
   "name": "app-stock-filtros",
   "private": true,
-  "scripts": { "test": "node --test test/*.test.js" }
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "postgres": "^3.4.11"
+  }
 }

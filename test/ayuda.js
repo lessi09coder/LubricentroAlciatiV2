@@ -1,5 +1,5 @@
-const { crearRepoMemoria } = require('../src/Repo.js');
-const { crearServicio } = require('../src/Servicio.js');
+const { crearRepoMemoria } = require('../supabase/functions/_shared/repo.js');
+const { crearServicio } = require('../supabase/functions/_shared/servicio.js');
 
 // Arma un servicio con reloj controlable e ids predecibles.
 function armar(datos) {
