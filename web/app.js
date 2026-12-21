@@ -88,7 +88,7 @@
   // ---- Lista ----
   function cargarLista() {
     $('error-lista').textContent = '';
-    return llamar('listarFiltros', estado.token).then(function (l) { estado.filtros = l; pintarLista(); });
+    return llamar('listarFiltros', estado.token).then(function (l) { estado.filtros = l; pintarLista(); pintarCodigos(); });
   }
 
   function irALista() {
@@ -132,6 +132,103 @@
   });
   $('aviso-pedir').addEventListener('click', function () { estado.soloPedir = !estado.soloPedir; pintarLista(); });
   $('btn-nuevo').addEventListener('click', function () { abrirForm('nuevo'); });
+
+  // ---- Registrar uso de 1 a 4 filtros desde la pantalla principal ----
+  var MAX_USO = 4;
+
+  function pintarCodigos() {
+    var dl = $('codigos');
+    dl.textContent = '';
+    estado.filtros.forEach(function (f) {
+      dl.appendChild(el('option', { value: f.codigo, label: f.tipo + ' · ' + f.marca + ' · hay ' + f.cantidad }));
+    });
+  }
+
+  function filaUso() {
+    var fila = el('div', { class: 'fila-uso' }, [
+      el('label', { text: 'Filtro' }, [el('input', { name: 'codigo', list: 'codigos', placeholder: 'Código', autocomplete: 'off', autocapitalize: 'characters' })]),
+      el('label', { text: 'Cant.' }, [el('input', { name: 'cantidad', value: '1', inputmode: 'numeric', pattern: '[0-9]*' })]),
+      el('button', { type: 'button', class: 'quitar', 'aria-label': 'Quitar', text: '✕' })
+    ]);
+    fila.querySelector('.quitar').addEventListener('click', function () { fila.remove(); actualizarFilasUso(); });
+    return fila;
+  }
+
+  function actualizarFilasUso() {
+    var filas = $('uso-filas').children;
+    $('uso-mas').hidden = filas.length >= MAX_USO;
+    Array.prototype.forEach.call(filas, function (f) { f.querySelector('.quitar').style.visibility = filas.length > 1 ? '' : 'hidden'; });
+  }
+
+  function agregarFilaUso() {
+    var fila = filaUso();
+    $('uso-filas').appendChild(fila);
+    actualizarFilasUso();
+    fila.querySelector('input').focus();
+  }
+
+  function abrirUso() {
+    $('uso-ok').hidden = true;
+    $('error-uso').textContent = '';
+    $('uso-filas').textContent = '';
+    $('form-uso').hidden = false;
+    $('btn-uso').hidden = true;
+    agregarFilaUso();
+  }
+
+  function cerrarUso() {
+    $('form-uso').hidden = true;
+    $('btn-uso').hidden = false;
+  }
+
+  // Revisa las filas contra el stock y devuelve [{ filtro, cantidad }] o tira un error con el motivo.
+  function pedidoUso() {
+    var vistos = {}, pedido = [];
+    Array.prototype.forEach.call($('uso-filas').children, function (fila) {
+      var codigo = normalizar(fila.querySelector('[name=codigo]').value);
+      var cant = fila.querySelector('[name=cantidad]').value.trim();
+      if (!codigo) return;
+      var f = estado.filtros.filter(function (x) { return normalizar(x.codigo) === codigo; })[0];
+      if (!f) throw new Error('No existe el filtro ' + codigo);
+      if (vistos[f.id]) throw new Error(f.codigo + ' está repetido');
+      vistos[f.id] = true;
+      if (!/^\d+$/.test(cant) || Number(cant) < 1) throw new Error('Cantidad inválida para ' + f.codigo);
+      if (Number(cant) > f.cantidad) throw new Error('De ' + f.codigo + ' hay solo ' + f.cantidad);
+      pedido.push({ filtro: f, cantidad: Number(cant) });
+    });
+    if (!pedido.length) throw new Error('Elegí al menos un filtro');
+    return pedido;
+  }
+
+  $('btn-uso').addEventListener('click', abrirUso);
+  $('uso-mas').addEventListener('click', agregarFilaUso);
+  $('uso-cancelar').addEventListener('click', cerrarUso);
+
+  $('form-uso').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var err = $('error-uso'), hechos = [], pedido;
+    err.textContent = '';
+    try { pedido = pedidoUso(); } catch (e) { err.textContent = e.message; return; }
+    var cadena = pedido.reduce(function (p, item) {
+      return p.then(function () {
+        return llamar('usar', estado.token, item.filtro.id, item.cantidad).then(function () {
+          hechos.push(item.filtro.codigo + ' × ' + item.cantidad);
+        }).catch(function (e) {
+          e.message = (hechos.length ? 'Se registró ' + hechos.join(', ') + '. ' : '') + 'No se pudo registrar ' + item.filtro.codigo + ': ' + e.message;
+          throw e;
+        });
+      });
+    }, Promise.resolve());
+    conBoton(ev.target.querySelector('button[type=submit]'), cadena).then(function () {
+      cerrarUso();
+      $('uso-ok').textContent = '✓ Uso registrado: ' + hechos.join(', ');
+      $('uso-ok').hidden = false;
+      return cargarLista();
+    }).catch(function (e) {
+      if (hechos.length) { cerrarUso(); cargarLista(); }
+      $(hechos.length ? 'error-lista' : 'error-uso').textContent = e.message;
+    });
+  });
 
   // ---- Ficha ----
   function abrirFiltro(id) {
