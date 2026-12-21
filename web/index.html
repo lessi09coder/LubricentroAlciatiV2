@@ -31,19 +31,21 @@
         </span>
       </header>
       <button type="button" id="aviso-pedir" class="aviso" hidden></button>
-      <button type="button" id="btn-uso" class="primario ancho">Registrar uso</button>
+      <div id="botones-mov" class="botones-mov">
+        <button type="button" id="btn-uso" class="primario">Registrar uso</button>
+        <button type="button" id="btn-ingreso" class="naranja">Registrar ingreso</button>
+      </div>
       <form id="form-uso" class="panel-uso" hidden novalidate>
-        <h3>Registrar uso</h3>
+        <h3 id="uso-titulo">Registrar uso</h3>
         <div id="uso-filas"></div>
         <button type="button" id="uso-mas" class="enlace">+ Otro filtro</button>
         <p class="error" role="alert" id="error-uso"></p>
         <div class="uso-botones">
           <button type="button" id="uso-cancelar">Cancelar</button>
-          <button type="submit" class="primario">Guardar uso</button>
+          <button type="submit" id="uso-guardar" class="primario">Guardar</button>
         </div>
       </form>
       <p id="uso-ok" class="exito" role="status" hidden></p>
-      <datalist id="codigos"></datalist>
       <input id="buscar" type="search" placeholder="Buscá un código..." autocomplete="off" autocapitalize="characters">
       <div class="filtros-lista">
         <select id="filtro-tipo"><option value="">Tipo: todos</option></select>

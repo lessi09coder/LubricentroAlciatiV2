@@ -42,7 +42,15 @@
   .filtros-lista { display: flex; gap: 8px; }
   .filtros-lista select { flex: 1; }
   .descarga { width: 100%; margin-top: 12px; }
-  .ancho { width: 100%; margin-bottom: 10px; }
+  .botones-mov { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .naranja { background: var(--naranja); border-color: var(--naranja); color: #2b1700; }
+  .panel-uso.ingreso { border-color: var(--naranja); }
+  .campo-codigo { position: relative; }
+  .sugerencias { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin: 4px 0 0; padding: 4px; list-style: none; background: var(--caja2); border: 1px solid var(--verde); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.5); font-weight: 400; }
+  .sugerencias li { padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .sugerencias li.marcada, .sugerencias li:hover { background: var(--borde); }
+  .sugerencias strong { display: block; }
+  .sugerencias small { color: var(--suave); }
   .panel-uso { margin: 0 0 12px; padding: 12px; background: var(--caja); border: 1px solid var(--verde); border-radius: 10px; }
   .panel-uso h3 { margin: 0 0 8px; color: var(--texto); }
   .fila-uso { display: grid; grid-template-columns: 1fr 72px 44px; gap: 6px; align-items: end; margin-bottom: 8px; }
