@@ -145,7 +145,7 @@ test('claveCodigo: igual en el servidor y en la página', () => {
   - Si falla, `#error-lista` sigue vacío.
 - [ ] **Paso 2:** correrlo → falla.
 - [ ] **Paso 3: implementar** `refrescar()`. Solo corre con sesión, página visible, vista `lista`, `panel` o `filtro`, y sin otra llamada en curso. Un contador sube con cada llamada iniciada por la persona; si cambió mientras tanto, la respuesta se descarta. Repinta solo si los datos cambiaron, y en la ficha no repinta con la confirmación de borrar abierta. Se dispara con `visibilitychange`, al volver a `lista` y con `setInterval` de 60000 ms.
-- [ ] **Paso 4:** pasan los ocho recorridos y `npm test`.
+- [ ] **Paso 4:** pasan los nueve recorridos y `npm test`.
 - [ ] **Paso 5:** commit `actualizar el stock solo`.
 
 ### Tarea 6: Publicar (necesita el sí de Alexis)
