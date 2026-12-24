@@ -6,7 +6,7 @@
   var NOMBRES_CAMPO = { codigo: 'código', tipo: 'tipo', marca: 'marca', minimo: 'mínimo' };
   var NOMBRES_MOV = { alta: 'Alta', ingreso: 'Ingreso', uso: 'Uso', ajuste: 'Ajuste', correccion: 'Corrección', deshacer: 'Deshecho', borrado: 'Borrado' };
 
-  var estado = { token: localStorage.getItem('token'), nombre: localStorage.getItem('nombre') || '', filtros: [], actual: null, soloPedir: false, expandidos: {} };
+  var estado = { token: localStorage.getItem('token'), nombre: localStorage.getItem('nombre') || '', codigo: localStorage.getItem('codigo'), filtros: [], actual: null, soloPedir: false, expandidos: {} };
   var $ = function (id) { return document.getElementById(id); };
 
   function el(tag, props, hijos) {
@@ -36,27 +36,32 @@
     }
     if (vista === 'lista' && panel) cerrarPanel();
     if (vista !== 'form' && form.dataset.incierta) {
+      if (vista === 'entrar') avisar(form.dataset.incierta); // no eligió salir: ya no lo puede reintentar
       delete form.dataset.incierta;
-      actualizarTrasIncierto();
+      actualizar();
     }
   }
 
   var nav = crearNavegacion(window.history, mostrar);
-  window.addEventListener('popstate', function (ev) { nav.alVolver(ev.state); });
+  window.addEventListener('popstate', function (ev) {
+    var antes = nav.actual();
+    nav.alVolver(ev.state);
+    if (nav.actual() !== antes) borrarAvisos(); // si no cambió, es el eco de un paso que dio la app
+  });
+  // Abre una vista porque la persona lo pidió.
+  function ir(vista) { borrarAvisos(); nav.abrir(vista); }
   window.history.scrollRestoration = 'manual'; // cada vista se muestra desde arriba
 
   // La pantalla principal: si hay un registro abierto, con su panel.
   function vistaPrincipal() { return panel ? 'panel' : 'lista'; }
 
-  // Muestra un mensaje en la vista en la que esté la persona.
+  // Avisos sobre guardados: van arriba de cualquier vista, aparte de los errores de carga, y se suman.
+  // Los borra la persona, al moverse a otra vista o al empezar otro guardado; nunca una recarga.
   function avisar(texto) {
-    var vista = nav.actual();
-    var e = vista === 'form' ? $('form-accion').querySelector('.error') : vista === 'entrar' ? $('form-entrar').querySelector('.error')
-      : $({ lista: 'error-lista', panel: 'error-uso', filtro: 'error-ficha', movs: 'error-movs' }[vista]);
-    // En Entrar puede estar el aviso de sesión vencida: no se pisa.
-    e.textContent = vista === 'entrar' && e.textContent ? e.textContent + ' ' + texto : texto;
-    e.scrollIntoView({ block: 'nearest' });
+    var hay = Array.prototype.some.call($('avisos').children, function (p) { return p.textContent === texto; });
+    if (!hay) $('avisos').appendChild(el('p', { text: texto }));
   }
+  function borrarAvisos() { $('avisos').textContent = ''; }
 
   // Número que acompaña a un guardado (UUID v4): si se reintenta con el mismo, el servidor no registra dos veces.
   function nuevaOperacion() {
@@ -77,9 +82,11 @@
   // La respuesta del servidor cuando ese número ya se guardó con otros datos.
   function yaQuedo(e) { return e.message.indexOf('Eso ya quedó registrado') === 0; }
 
+  var SIN_CONFIRMAR = 'No se pudo confirmar. Tocá Guardar de nuevo: no se registra dos veces.';
+
   // Para los guardados con número de operación, que se pueden reintentar sin miedo.
   function sinConfirmar(e) {
-    if (e.sinConexion) e.message = 'No se pudo confirmar. Tocá Guardar de nuevo: no se registra dos veces.';
+    if (e.sinConexion) e.message = SIN_CONFIRMAR;
     throw e;
   }
 
@@ -88,20 +95,30 @@
     if (e.message !== 'SESION_VENCIDA') avisar('Se guardó, pero no se pudo actualizar la pantalla.');
   }
 
-  // Qué decir si un guardado falló cuando la persona ya había salido: su número de operación se perdió,
-  // así que no se la invita a guardar de nuevo. "nuevo": era un filtro nuevo, que quizás no tenga historial.
-  function textoTardio(e, codigo, nuevo) {
-    if (e.sinConexion) {
-      return nuevo ? 'No se pudo confirmar si ' + codigo + ' quedó creado. Buscalo en la lista antes de crearlo de nuevo.'
-        : 'No se pudo confirmar lo de ' + codigo + '. Revisá el historial del filtro antes de cargarlo de nuevo.';
-    }
-    if (yaQuedo(e)) return codigo + ': ' + e.message;
-    return 'No se guardó lo de ' + codigo + ': ' + (e.message === 'SESION_VENCIDA' ? 'la sesión venció.' : e.message);
+  // Se salió de un guardado que falló o que no se sabe si quedó: se trae lo que haya en el servidor.
+  function actualizar() {
+    return refrescarVisible().catch(function (e) {
+      if (e.message !== 'SESION_VENCIDA') avisar('No se pudo actualizar la pantalla.');
+    });
   }
 
-  // Trae lo que haya en el servidor y recién después avisa, porque la recarga limpia los mensajes.
-  function actualizarYAvisar(texto) {
-    return refrescarVisible().catch(function () {}).then(function () { avisar(texto); });
+  // Lo que hay que revisar si un guardado cortado no se puede reintentar. Mientras se puede, el formulario
+  // o la fila lo lleva en data-incierta. "nuevo": era un filtro nuevo, que quizás no tenga historial.
+  // previo: lo que ya estaba sin confirmar con el mismo número de operación.
+  function textoIncierto(codigo, nuevo, previo) {
+    var texto = nuevo ? 'No se pudo confirmar si ' + codigo + ' quedó creado. Buscalo en la lista antes de crearlo de nuevo.'
+      : 'No se pudo confirmar lo de ' + codigo + '. Revisá el historial del filtro antes de cargarlo de nuevo.';
+    if (!previo) return texto;
+    return previo.indexOf(texto) >= 0 ? previo : previo + ' ' + texto;
+  }
+
+  // Qué decir si un guardado falló cuando la persona ya había salido: su número de operación se perdió,
+  // así que no se la invita a guardar de nuevo.
+  function textoTardio(e, codigo, nuevo, previo) {
+    if (e.sinConexion) return textoIncierto(codigo, nuevo, previo);
+    if (yaQuedo(e)) return codigo + ': ' + e.message;
+    if (previo) return previo; // rechazó este intento, pero no dice qué pasó con el anterior
+    return 'No se guardó lo de ' + codigo + ': ' + (e.message === 'SESION_VENCIDA' ? 'la sesión venció.' : e.message);
   }
 
   // Con la conexión colgada no se espera para siempre: se corta y se trata como cualquier corte.
@@ -142,20 +159,26 @@
 
   function cerrarSesion(mensaje) {
     estado.token = null;
-    localStorage.removeItem('token'); localStorage.removeItem('nombre');
+    ['token', 'nombre', 'codigo'].forEach(function (k) { localStorage.removeItem(k); }); // estado.codigo queda: dice de quién es el panel
     $('form-entrar').reset();
     $('vista-entrar').querySelector('.error').textContent = mensaje || '';
     nav.reiniciar('entrar');
   }
 
-  // Falló algo que se pidió desde la ficha o un formulario. sigue() dice si la persona todavía está ahí.
-  function mostrarFallo(e, errorEl, sigue, codigo, nuevo) {
-    if (!sigue()) { actualizarYAvisar(textoTardio(e, codigo, nuevo)); return; }
-    if (e.message !== 'El filtro está borrado' && e.message !== 'No existe el filtro') { errorEl.textContent = e.message; return; }
-    refrescarVisible().catch(function () {}).then(function () {
-      if (sigue()) nav.volverA(vistaPrincipal());
-      avisar(e.message + '.');
-    });
+  function filtroPerdido(e) { return e.message === 'El filtro está borrado' || e.message === 'No existe el filtro'; }
+
+  // Falló un guardado. sigue() dice si la persona todavía está donde lo pidió; si no, se avisa tarde (textoTardio).
+  // errorEl: dónde mostrar el motivo, si no va con los avisos.
+  function mostrarFallo(e, sigue, tarde, errorEl) {
+    if (!sigue()) { avisar(tarde); actualizar(); return; }
+    if (filtroPerdido(e)) salirDeFiltroPerdido(e, sigue);
+    else if (errorEl) errorEl.textContent = e.message;
+    else avisar(e.message);
+  }
+
+  function salirDeFiltroPerdido(e, sigue) {
+    avisar(e.message + '.');
+    refrescarVisible().catch(function () {}).then(function () { if (sigue()) nav.volverA(vistaPrincipal()); });
   }
 
   function enFicha(id) {
@@ -165,10 +188,12 @@
   // ---- Entrar ----
   $('form-entrar').addEventListener('submit', function (ev) {
     ev.preventDefault();
-    var f = ev.target, err = f.querySelector('.error');
+    var f = ev.target, err = f.querySelector('.error'), codigo = normalizar(f.codigo.value);
     err.textContent = '';
     conBoton(f.querySelector('button'), llamar('entrar', f.codigo.value, f.clave.value)).then(function (r) {
-      estado.token = r.token; estado.nombre = r.nombre;
+      if (codigo !== estado.codigo) descartarPanel();
+      estado.token = r.token; estado.nombre = r.nombre; estado.codigo = codigo;
+      localStorage.setItem('codigo', codigo);
       localStorage.setItem('token', r.token); localStorage.setItem('nombre', r.nombre);
       return irALista();
     }).catch(function (e) { err.textContent = e.message; f.clave.value = ''; });
@@ -176,6 +201,8 @@
 
   $('btn-salir').addEventListener('click', function () {
     var t = estado.token;
+    borrarAvisos();
+    descartarPanel();
     cerrarSesion();
     llamar('salir', t).catch(function () {});
   });
@@ -213,7 +240,7 @@
   }
 
   function irALista() {
-    var pendiente = panel; // la sesión puede haber vencido con un registro a medias: se vuelve a mostrar
+    var pendiente = panel; // a la misma persona, si se le venció la sesión con un registro a medias, se le vuelve a mostrar
     $('saludo').textContent = 'Hola, ' + estado.nombre;
     panel = null;
     nav.reiniciar('lista');
@@ -365,19 +392,31 @@
     $('error-uso').textContent = '';
     $('uso-filas').textContent = '';
     bloquearPanel(false); // puede haber quedado bloqueado por otro registro que todavía se está guardando
-    nav.abrir('panel');
+    ir('panel');
     agregarFilaUso();
   }
 
-  // Cierra el panel y, si algo se guardó, lo dice. Si todavía se está guardando, avisa el guardado cuando termine.
-  function cerrarPanel() {
+  function soltarPanel() {
     var p = panel;
     panel = null;
     $('form-uso').hidden = true;
     $('botones-mov').hidden = false;
+    return p;
+  }
+
+  // Cierra el panel y, si algo se guardó, lo dice. Si todavía se está guardando, avisa el guardado cuando termine.
+  function cerrarPanel() {
+    var p = soltarPanel();
     if (p.guardando) return;
     mostrarHechos(p);
-    if (p.hechos.length || p.dudoso) refrescarVisible().catch(p.hechos.length ? avisarSinActualizar : function () {});
+    if (p.hechos.length) refrescarVisible().catch(avisarSinActualizar);
+    else if (p.dudoso) actualizar();
+  }
+
+  // Las filas son de quien las cargó: no pasan a otra persona. De las inciertas queda el aviso.
+  function descartarPanel() {
+    if (!panel || soltarPanel().guardando) return; // si está guardando, avisa al terminar
+    $('uso-filas').querySelectorAll('[data-incierta]').forEach(function (fila) { avisar(fila.dataset.incierta); });
   }
 
   function mostrarHechos(p) {
@@ -424,24 +463,22 @@
   $('btn-uso').addEventListener('click', function () { abrirUso('uso'); });
   $('btn-ingreso').addEventListener('click', function () { abrirUso('ingreso'); });
   $('uso-mas').addEventListener('click', agregarFilaUso);
-  $('uso-cancelar').addEventListener('click', function () { nav.volverA('lista'); });
+  $('uso-cancelar').addEventListener('click', function () { borrarAvisos(); nav.volverA('lista'); });
 
   function describir(item) { return item.filtro.codigo + ' × ' + item.cantidad; }
 
   // Manda una fila; si se guarda, la saca del panel. p es su panel, que puede no ser ya el que está abierto.
   function registrarFila(p, token, item) {
-    var codigo = item.filtro.codigo;
+    var codigo = item.filtro.codigo, previo = item.fila.dataset.incierta;
     return llamar(MODOS[p.modo].fn, token, item.filtro.id, item.cantidad, item.fila.dataset.op).then(function () {
       p.hechos.push(describir(item));
       item.fila.remove();
       if (panel === p) actualizarFilasUso();
-    }).catch(function (e) {
-      e.tardio = textoTardio(e, codigo);
-      throw e;
     }).catch(sinConfirmar).catch(function (e) {
-      if (e.sinConexion) item.fila.dataset.incierta = '1';
-      if (e.sinConexion || yaQuedo(e)) p.dudoso = true;
-      if (e.message !== 'SESION_VENCIDA') e.message = (e.sinConexion || yaQuedo(e) ? codigo + ': ' : 'No se pudo registrar ' + codigo + ': ') + e.message;
+      e.tardio = textoTardio(e, codigo, false, previo);
+      if (e.sinConexion) { item.fila.dataset.incierta = e.tardio; p.dudoso = true; }
+      if (e.message === 'SESION_VENCIDA') e.message = previo ? codigo + ': ' + SIN_CONFIRMAR : ''; // lo ve al volver a entrar
+      else e.message = (e.sinConexion || yaQuedo(e) ? codigo + ': ' : 'No se pudo registrar ' + codigo + ': ') + e.message;
       throw e;
     });
   }
@@ -450,6 +487,7 @@
     ev.preventDefault();
     var p = panel, err = $('error-uso'), pedido, enviadas = 0;
     var token = estado.token; // todas las filas van a nombre de quien tocó Guardar, aunque después entre otra persona
+    borrarAvisos();
     err.textContent = '';
     try { pedido = pedidoUso(); } catch (e) { err.textContent = e.message; return; }
     p.guardando = true;
@@ -480,17 +518,18 @@
   function registroFallido(p, e, sinEnviar) {
     var hechos = p.hechos.length ? 'Se registró ' + p.hechos.join(', ') + '. ' : '';
     if (panel !== p) { // salió del panel: esas filas ya no están
-      actualizarYAvisar(hechos + e.tardio + (sinEnviar.length ? ' Quedó sin registrar: ' + sinEnviar.map(describir).join(', ') + '.' : ''));
+      avisar(hechos + e.tardio + (sinEnviar.length ? ' Quedó sin registrar: ' + sinEnviar.map(describir).join(', ') + '.' : ''));
+      actualizar();
       return;
     }
     bloquearPanel(false);
-    $('error-uso').textContent = hechos + (e.message === 'SESION_VENCIDA' ? '' : e.message);
+    $('error-uso').textContent = hechos + e.message;
     if (!estado.token) return;
-    if (nav.actual() !== 'panel') actualizarYAvisar('Falta terminar un registro. Volvé a la pantalla principal para ver qué pasó.');
-    else if (p.hechos.length) {
-      refrescarVisible().catch(function (e2) { // en error-uso ya está el motivo
-        if (e2.message !== 'SESION_VENCIDA') $('error-lista').textContent = 'Se guardó, pero no se pudo actualizar la pantalla.';
-      });
+    if (nav.actual() !== 'panel') {
+      avisar('Falta terminar un registro. Volvé a la pantalla principal para ver qué pasó.');
+      actualizar();
+    } else if (p.hechos.length) {
+      refrescarVisible().catch(avisarSinActualizar);
     }
   }
 
@@ -498,10 +537,10 @@
     estado.actual = estado.filtros.filter(function (f) { return f.id === id; })[0];
     if (!estado.actual) return;
     pintarFicha();
-    nav.abrir('filtro');
+    ir('filtro');
     cargarHistorial().catch(function (e) {
       if (e.message === 'SESION_VENCIDA') return;
-      if (enFicha(id)()) mostrarFallo(e, $('error-ficha'), enFicha(id));
+      if (filtroPerdido(e) && enFicha(id)()) salirDeFiltroPerdido(e, enFicha(id));
       else $('error-ficha').textContent = e.message; // hay un formulario encima: lo verá al volver
     });
   }
@@ -544,10 +583,10 @@
         if (m.puedeDeshacer) {
           var b = el('button', { type: 'button', text: 'Deshacer' });
           b.addEventListener('click', function () {
-            $('error-ficha').textContent = '';
+            borrarAvisos();
             conBoton(b, llamar('deshacer', estado.token, m.id).then(function () {
               return refrescarVisible().catch(avisarSinActualizar);
-            })).catch(function (e) { mostrarFallo(e, $('error-ficha'), enFicha(id), codigo); });
+            })).catch(function (e) { mostrarFallo(e, enFicha(id), textoTardio(e, codigo)); });
           });
           li.appendChild(b);
         }
@@ -556,14 +595,7 @@
     }).catch(function (e) { if (vale()) { ul.textContent = ''; throw e; } }); // el mensaje depende de si antes se guardó algo
   }
 
-  document.querySelectorAll('.volver').forEach(function (b) { b.addEventListener('click', nav.volver); });
-
-  // Se salió de un formulario sin saber qué quedó guardado.
-  function actualizarTrasIncierto() {
-    refrescarVisible().catch(function (e) {
-      if (e.message !== 'SESION_VENCIDA') avisar('No se pudo actualizar la pantalla.');
-    });
-  }
+  document.querySelectorAll('.volver').forEach(function (b) { b.addEventListener('click', function () { borrarAvisos(); nav.volver(); }); });
 
   document.querySelectorAll('[data-accion]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -582,10 +614,11 @@
 
   function borrar(boton) {
     var sigue = enFicha(estado.actual.id), codigo = estado.actual.codigo;
+    borrarAvisos();
     conBoton(boton, llamar('borrarFiltro', estado.token, estado.actual.id).then(function () {
       var salir = function () { if (sigue()) nav.volverA(vistaPrincipal()); };
       return refrescarVisible(salir).catch(function (e) { salir(); avisarSinActualizar(e); });
-    })).catch(function (e) { mostrarFallo(e, $('error-ficha'), sigue, codigo); });
+    })).catch(function (e) { mostrarFallo(e, sigue, textoTardio(e, codigo)); });
   }
 
   // ---- Formularios ----
@@ -654,7 +687,7 @@
     def.campos().forEach(function (c) { form.appendChild(c); });
     form.appendChild(el('p', { class: 'error', role: 'alert' }));
     form.appendChild(el('button', { type: 'submit', class: 'primario', text: 'Guardar' }));
-    nav.abrir('form');
+    ir('form');
     var primero = form.querySelector('input');
     if (primero) { primero.focus(); primero.select(); }
   }
@@ -662,10 +695,12 @@
   $('form-accion').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var f = ev.target, err = f.querySelector('.error'), nuevo = estado.form === 'nuevo', op = f.dataset.op;
+    var previo = f.dataset.incierta; // antes de enviar: al salir del formulario se borra
     var codigo = nuevo ? normalizar(f.codigo.value) : estado.actual.codigo;
     // El formulario se reusa: sigue siendo este mientras tenga el mismo número.
     var sigue = function () { return nav.actual() === 'form' && f.dataset.op === op; };
     var salir = function () { if (sigue()) nav.volverA(nuevo ? vistaPrincipal() : 'filtro'); };
+    borrarAvisos();
     err.textContent = '';
     var guardado = FORMS[estado.form].enviar(f).then(function () {
       if (sigue()) delete f.dataset.incierta;
@@ -674,8 +709,9 @@
     });
     conBoton(f.querySelector('button[type=submit]'), guardado)
       .catch(function (e) {
-        if (sigue() && (e.sinConexion || yaQuedo(e))) f.dataset.incierta = '1';
-        mostrarFallo(e, err, sigue, codigo, nuevo);
+        var tarde = textoTardio(e, codigo, nuevo, previo);
+        if (sigue() && e.sinConexion) f.dataset.incierta = tarde;
+        mostrarFallo(e, sigue, tarde, err);
       });
   });
 
@@ -687,7 +723,7 @@
     var f = $('form-movs'), hoy = new Date();
     if (!f.desde.value) f.desde.value = aIso(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
     if (!f.hasta.value) f.hasta.value = aIso(hoy);
-    nav.abrir('movs');
+    ir('movs');
     cargarInforme();
   });
 

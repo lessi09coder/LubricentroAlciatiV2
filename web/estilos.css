@@ -83,6 +83,8 @@
   .historial li.deshecho .info { text-decoration: line-through; color: #6f82a0; }
   .historial button { min-height: 44px; padding: 6px 12px; font-size: 15px; }
   .error { color: var(--rojo); font-weight: 600; min-height: 1em; margin: 6px 0; }
+  #avisos { position: sticky; top: 0; z-index: 10; }
+  #avisos p { margin: 0 0 6px; padding: 10px 12px; border-radius: 10px; background: #3b1a24; border: 1px solid var(--rojo); color: #fecaca; font-weight: 600; }
   .vacio { color: var(--suave); text-align: center; }
   .flotante { position: fixed; right: 16px; bottom: 16px; box-shadow: 0 4px 18px rgba(0,0,0,.5); }
   .fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }

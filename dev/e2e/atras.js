@@ -24,13 +24,13 @@ const { chromium } = require('playwright');
   const accion = (a) => p.click(`[data-accion=${a}]`);
   const guardarForm = () => p.click('#form-accion button[type=submit]');
   const atras = () => p.goBack();
-  const entrar = async () => {
-    await p.fill('#form-entrar [name=codigo]', 'A1'); await p.fill('#form-entrar [name=clave]', '1234'); await p.click('#form-entrar button');
+  const entrar = async (codigo) => {
+    await p.fill('#form-entrar [name=codigo]', codigo || 'A1'); await p.fill('#form-entrar [name=clave]', '1234'); await p.click('#form-entrar button');
     await p.waitForSelector('#vista-lista:not([hidden]) #lista li');
   };
 
   // retener(fn): el servidor atiende el próximo pedido de esa función, pero la respuesta espera.
-  // Devuelve una función que la suelta: 'llega' o 'corte'. vencer(fn): contesta sesión vencida.
+  // Devuelve una función que la suelta: 'llega', 'corte' o 'vencida'. vencer(fn): contesta sesión vencida.
   const reglas = {};
   await p.route('**/api', async (route) => {
     const { fn } = route.request().postDataJSON();
@@ -46,7 +46,9 @@ const { chromium } = require('playwright');
     const espera = new Promise(r => { soltar = r; });
     reglas[fn] = async (route) => {
       const respuesta = await route.fetch();
-      return (await espera) === 'corte' ? route.abort() : route.fulfill({ response: respuesta });
+      const como = await espera;
+      if (como === 'vencida') return route.fulfill({ contentType: 'application/json', body: '{"error":"SESION_VENCIDA"}' });
+      return como === 'corte' ? route.abort() : route.fulfill({ response: respuesta });
     };
     return soltar;
   };
@@ -116,8 +118,8 @@ const { chromium } = require('playwright');
   await p.click('#vista-form .volver'); await accion('ajustar');
   await p.fill('#form-accion [name=motivo]', 'conteo');
   soltar('corte');
-  await texto('#form-accion .error', 'No se pudo confirmar lo de FAP 3000. Revisá el historial del filtro');
-  ok(!(await p.textContent('#form-accion .error')).includes('Guardar de nuevo'), 'corte tardío: avisa sin invitar a guardar de nuevo');
+  await texto('#avisos', 'No se pudo confirmar lo de FAP 3000. Revisá el historial del filtro');
+  ok(!(await p.textContent('#avisos')).includes('Guardar de nuevo'), 'corte tardío: avisa sin invitar a guardar de nuevo');
   ok(await p.isVisible('#vista-form') && await p.inputValue('#form-accion [name=motivo]') === 'conteo', 'corte tardío: no toca la acción abierta');
   await atras(); await texto('#ficha-cantidad', '9 unidades');
   ok(true, 'corte tardío: la ficha queda al día');
@@ -125,12 +127,12 @@ const { chromium } = require('playwright');
   await accion('usar'); await p.fill('#form-accion [name=cantidad]', '99');
   soltar = retener('usar'); await guardarForm(); await atras(); await atras();
   soltar('llega');
-  await texto('#error-lista', 'No se guardó lo de FAP 3000: No hay stock suficiente');
+  await texto('#avisos', 'No se guardó lo de FAP 3000: No hay stock suficiente');
   ok(true, 'rechazo tardío: se avisa en la lista');
 
   await p.click('#btn-nuevo'); await p.fill('#form-accion [name=codigo]', 'OC 48');
   soltar = retener('crearFiltro'); await guardarForm(); await atras(); soltar('corte');
-  await texto('#error-lista', 'No se pudo confirmar si OC 48 quedó creado.');
+  await texto('#avisos', 'No se pudo confirmar si OC 48 quedó creado.');
   await p.waitForSelector('#lista li:has-text("OC 48")');
   ok(true, 'filtro nuevo, corte tardío: avisa y aparece en la lista');
 
@@ -162,8 +164,8 @@ const { chromium } = require('playwright');
   await p.click('#btn-ingreso'); await p.click('#uso-mas');
   await p.fill(fila(1) + ' [name=codigo]', 'W 950'); await p.fill(fila(2) + ' [name=codigo]', 'WR 123');
   soltar = retener('ingresar'); await p.click('#uso-guardar'); await atras(); soltar('corte');
-  await texto('#error-lista', 'No se pudo confirmar lo de W 950. Revisá el historial del filtro');
-  await texto('#error-lista', 'Quedó sin registrar: WR 123 × 1.');
+  await texto('#avisos', 'No se pudo confirmar lo de W 950. Revisá el historial del filtro');
+  await texto('#avisos', 'Quedó sin registrar: WR 123 × 1.');
   await cantEnLista('W 950', '4');
   ok(true, 'panel dejado y cortado: dice qué revisar y qué faltó');
 
@@ -172,7 +174,7 @@ const { chromium } = require('playwright');
   await p.fill(fila(1) + ' [name=codigo]', 'W 712/75'); await p.fill(fila(2) + ' [name=codigo]', 'WR 123'); // hay 8 y 2
   soltar = retener('ingresar'); await p.click('#uso-guardar'); await atras();
   await p.click('#btn-salir'); await entrar(); soltar('llega');
-  await texto('#error-lista', 'Se registró W 712/75 × 1. No se guardó lo de WR 123: la sesión venció.');
+  await texto('#avisos', 'Se registró W 712/75 × 1. No se guardó lo de WR 123: la sesión venció.');
   await cantEnLista('W 712/75', '9'); await cantEnLista('WR 123', '2');
   ok(await p.isVisible('#vista-lista'), 'cambio de sesión a mitad del panel: no usa la sesión nueva ni la cierra');
 
@@ -188,7 +190,7 @@ const { chromium } = require('playwright');
 
   await p.click('#btn-ingreso'); await p.fill(fila(1) + ' [name=codigo]', 'W 950');
   soltar = retener('ingresar'); await p.click('#uso-guardar'); await p.click('#btn-nuevo'); soltar('corte');
-  await texto('#form-accion .error', 'Falta terminar un registro.');
+  await texto('#avisos', 'Falta terminar un registro.');
   await atras();
   await texto('#error-uso', 'Tocá Guardar de nuevo');
   await p.click('#uso-guardar'); await p.waitForSelector('#uso-ok:not([hidden])'); await p.waitForTimeout(700); await cantEnLista('W 950', '6');
@@ -246,15 +248,118 @@ const { chromium } = require('playwright');
   // salir de la app desde la lista con un guardado perdido en camino
   await abrir('FAP 3000'); await accion('usar'); soltar = retener('usar'); await guardarForm(); await atras(); await atras();
   await p.click('#btn-salir'); soltar('corte');
-  await texto('#form-entrar .error', 'No se pudo confirmar lo de FAP 3000.');
-  ok(!(await p.textContent('#form-entrar .error')).includes('venció'), 'corte después de Salir: se avisa en Entrar');
+  await texto('#avisos', 'No se pudo confirmar lo de FAP 3000.');
+  ok(!(await p.textContent('#avisos')).includes('venció'), 'corte después de Salir: se avisa en Entrar');
   await entrar();
 
   // sin poder actualizar después de un éxito tardío
   await abrir('FAP 3000'); await accion('usar'); soltar = retener('usar'); await guardarForm(); await atras(); await atras();
   perder('listarFiltros'); soltar('llega');
-  await texto('#error-lista', 'Se guardó, pero no se pudo actualizar la pantalla.');
+  await texto('#avisos', 'Se guardó, pero no se pudo actualizar la pantalla.');
   ok(true, 'éxito tardío sin recarga: se avisa');
+
+  // ---- avisos de guardados sin confirmar ----
+  const REVISAR = (cod) => `No se pudo confirmar lo de ${cod}. Revisá el historial del filtro antes de cargarlo de nuevo.`;
+  const avisos = () => p.$$eval('#avisos p', ps => ps.map(x => x.textContent));
+  const soloAvisa = async (textos, t) => {
+    await texto('#avisos', textos[textos.length - 1]);
+    const hay = await avisos();
+    ok(JSON.stringify(hay) === JSON.stringify(textos), t + (JSON.stringify(hay) === JSON.stringify(textos) ? '' : ': dice ' + JSON.stringify(hay)));
+  };
+  const cantidad = (cod) => p.textContent(`#lista li:has-text("${cod}") .cant`);
+  const cortado = async (fn, guardar, donde) => { const s = retener(fn); await guardar(); s('corte'); await texto(donde, 'Tocá Guardar de nuevo'); };
+  const guardarPanel = () => p.click('#uso-guardar');
+  await p.reload(); await p.waitForSelector('#lista li');
+
+  // guardado con respuesta cortada, y al reintentar venció la sesión
+  let habia = Number(await cantidad('FAP 3000'));
+  await abrir('FAP 3000'); await accion('usar'); await cortado('usar', guardarForm, '#form-accion .error');
+  vencer('usar'); await guardarForm(); await vista('entrar', 'reintento con la sesión vencida');
+  await soloAvisa([REVISAR('FAP 3000')], 'formulario incierto y sesión vencida: no dice que no se guardó');
+  await texto('#form-entrar .error', 'Tu sesión venció.');
+  await entrar(); await cantEnLista('FAP 3000', String(habia - 1));
+  await soloAvisa([REVISAR('FAP 3000')], 'el aviso sigue después de entrar');
+  await abrir('FAP 3000');
+  ok((await avisos()).length === 0, 'abrir otra vista borra el aviso');
+
+  // la sesión vence por otro pedido, con el formulario incierto a la vista
+  await atras(); await abrir('W 950'); await p.waitForSelector('#historial button'); await atras();
+  const vence = retener('historial'); await abrir('FAP 3000'); await accion('usar');
+  await cortado('usar', guardarForm, '#form-accion .error');
+  vence('vencida'); await vista('entrar', 'sesión vencida por otro pedido');
+  await soloAvisa([REVISAR('FAP 3000')], 'formulario incierto que se pierde al vencer la sesión: avisa');
+  await entrar();
+
+  // lo mismo en el panel, dejado de lado mientras reintenta
+  await p.click('#btn-uso'); await p.fill(fila(1) + ' [name=codigo]', 'FAP 3000'); await cortado('usar', guardarPanel, '#error-uso');
+  soltar = retener('usar'); await guardarPanel(); await atras(); soltar('vencida');
+  await vista('entrar', 'panel dejado y sesión vencida');
+  await soloAvisa([REVISAR('FAP 3000')], 'panel incierto y dejado: no dice que no se guardó');
+  await entrar();
+
+  // en Movimientos: el aviso sale enseguida y la recarga que falla no lo pisa
+  await abrir('FAP 3000'); await accion('usar'); soltar = retener('usar'); await guardarForm(); await atras(); await atras();
+  await p.click('#btn-movs'); await p.waitForFunction(() => document.querySelector('#form-movs button').textContent === 'Ver');
+  let recarga = retener('listarFiltros'); const movs = retener('movimientosEntre'); soltar('corte');
+  await soloAvisa([REVISAR('FAP 3000')], 'el aviso no espera a la recarga');
+  recarga('llega'); await p.waitForTimeout(200); movs('corte');
+  await texto('#error-movs', 'No se pudo conectar');
+  await soloAvisa([REVISAR('FAP 3000')], 'falla Movimientos: el aviso sigue');
+  await atras();
+  ok((await avisos()).length === 0, 'Atrás borra el aviso');
+
+  // en la ficha: falla el historial de la recarga
+  await abrir('FAP 3000'); await p.waitForSelector('#historial button');
+  await accion('usar'); soltar = retener('usar'); await guardarForm(); await atras(); perder('historial'); soltar('corte');
+  await texto('#avisos', 'No se pudo actualizar la pantalla.');
+  await soloAvisa([REVISAR('FAP 3000'), 'No se pudo actualizar la pantalla.'], 'falla el historial: el aviso sigue');
+  await accion('usar');
+  ok((await avisos()).length === 0, 'abrir una acción borra los avisos');
+  // el historial que se pidió al abrir la ficha falla después del aviso
+  await atras(); await atras();
+  const viejo = retener('historial'); await abrir('FAP 3000'); await accion('usar');
+  soltar = retener('usar'); await guardarForm(); await atras(); recarga = retener('listarFiltros'); soltar('corte');
+  await texto('#avisos', REVISAR('FAP 3000')); viejo('corte');
+  await texto('#error-ficha', 'No se pudo conectar');
+  await soloAvisa([REVISAR('FAP 3000')], 'falla el historial de abrir la ficha: el aviso sigue');
+  recarga('llega'); await p.waitForSelector('#historial button');
+
+  // deshacer cortado: una recarga no borra el aviso, otra acción de guardado sí
+  perder('deshacer'); await p.click('#historial button');
+  await texto('#avisos', 'No se pudo conectar.');
+  soltar = retener('deshacer'); await p.click('#historial button');
+  ok((await avisos()).length === 0, 'otro guardado borra el aviso');
+  soltar('llega'); await p.waitForFunction(() => !document.querySelector('#historial button:disabled')); await atras();
+
+  // dos guardados inciertos: se ven los dos
+  await abrir('W 950'); await accion('ingresar'); await p.fill('#form-accion [name=cantidad]', '1');
+  soltar = retener('ingresar'); await guardarForm(); await atras(); await atras();
+  await abrir('FAP 3000'); await accion('usar'); const otro = retener('usar'); await guardarForm(); await atras(); await atras();
+  soltar('corte'); await texto('#avisos', 'W 950'); otro('corte');
+  await soloAvisa([REVISAR('W 950'), REVISAR('FAP 3000')], 'un aviso no pisa a otro');
+
+  // ---- el panel es de quien lo abrió ----
+  await p.click('#btn-ingreso'); await p.fill(fila(1) + ' [name=codigo]', 'W 950'); await cortado('ingresar', guardarPanel, '#error-uso');
+  await p.click('#btn-salir');
+  await soloAvisa([REVISAR('W 950')], 'Salir con una fila incierta: avisa');
+  await entrar();
+  ok(await p.isHidden('#form-uso') && await p.isVisible('#btn-uso'), 'Salir descarta el panel');
+
+  const vencerPanel = async () => {
+    await p.click('#btn-ingreso'); await p.fill(fila(1) + ' [name=codigo]', 'W 950'); await cortado('ingresar', guardarPanel, '#error-uso');
+    vencer('ingresar'); await guardarPanel(); await p.waitForSelector('#vista-entrar:not([hidden])');
+  };
+  await vencerPanel(); await entrar(' a1 ');
+  ok(await p.isVisible('#form-uso') && await p.inputValue(fila(1) + ' [name=codigo]') === 'W 950', 'sesión vencida: la misma persona recupera el panel');
+  await texto('#error-uso', 'W 950: No se pudo confirmar. Tocá Guardar de nuevo');
+  await guardarPanel(); await texto('#uso-ok', '✓ Ingreso registrado: W 950 × 1');
+
+  await vencerPanel();
+  // el servidor de prueba tiene un solo usuario: B2 entra como A1
+  reglas.entrar = (route) => route.continue({ postData: JSON.stringify({ fn: 'entrar', args: ['A1', '1234'] }) });
+  await entrar('B2');
+  ok(await p.isHidden('#form-uso') && await p.isVisible('#btn-uso'), 'sesión vencida: otra persona no recibe el panel');
+  await soloAvisa([REVISAR('W 950')], 'y se avisa lo que quedó sin confirmar');
 
   ok(errores.length === 0, 'sin errores ' + errores.join(', '));
   await b.close();

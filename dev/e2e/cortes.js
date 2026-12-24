@@ -61,7 +61,7 @@ const { chromium } = require('playwright');
   await p.click('[data-accion=ingresar]');
   await p.fill('#form-accion [name=cantidad]', '5');
   cortar('listarFiltros', 'perdido'); await guardarForm();
-  await texto('#error-ficha', SIN_PANTALLA);
+  await texto('#avisos', SIN_PANTALLA);
   ok(await p.isVisible('#vista-filtro') && await p.isHidden('#vista-form'), 'muestra la ficha, no el formulario');
   await recargar();
   ok(await cant('AKX 1035') === '9', 'el ingreso quedó una vez');
@@ -106,7 +106,7 @@ const { chromium } = require('playwright');
   await p.click('#btn-ingreso');
   await p.fill(fila(1) + ' [name=codigo]', 'W 712/75');
   cortar('listarFiltros', 'perdido'); await guardarPanel();
-  await texto('#error-lista', SIN_PANTALLA);
+  await texto('#avisos', SIN_PANTALLA);
   ok(await p.isHidden('#form-uso'), 'panel cerrado aunque no recargue');
 
   // respuesta 502 con HTML
@@ -129,7 +129,7 @@ const { chromium } = require('playwright');
   // deshacer guardado sin poder recargar
   await p.waitForSelector('#historial button');
   cortar('listarFiltros', 'perdido'); await p.click('#historial li:has-text("Uso") button');
-  await texto('#error-ficha', SIN_PANTALLA);
+  await texto('#avisos', SIN_PANTALLA);
   await p.click('#vista-filtro .volver');
 
   // filtro nuevo con corte y reintento, en un celular sin crypto.randomUUID
@@ -146,7 +146,7 @@ const { chromium } = require('playwright');
   // borrado guardado sin poder recargar
   await p.click('#lista li:has-text("OC 47")');
   cortar('listarFiltros', 'perdido'); await p.click('[data-accion=borrar]');
-  await texto('#error-lista', SIN_PANTALLA);
+  await texto('#avisos', SIN_PANTALLA);
   ok(await p.isVisible('#vista-lista'), 'vuelve a la lista');
 
   // Volver desde un formulario cortado: lo que se ve tiene que ser lo del servidor
@@ -191,7 +191,7 @@ const { chromium } = require('playwright');
   cortar('ingresar'); await guardarForm();
   await texto('#form-accion .error', CORTE);
   cortar('listarFiltros', 'perdido'); await volver();
-  await texto('#error-ficha', 'No se pudo actualizar la pantalla.');
+  await texto('#avisos', 'No se pudo actualizar la pantalla.');
   ok(await p.isVisible('#vista-filtro'), 'volver sin conexión: avisa en la ficha');
 
   // conexión colgada: a los 20 segundos se trata como un corte
@@ -229,14 +229,14 @@ const { chromium } = require('playwright');
   await abrirAccion('AKX 1035', 'ingresar');
   await p.fill('#form-accion [name=cantidad]', '1');
   cortar('historial', 'perdido'); await guardarForm();
-  await texto('#error-ficha', SIN_PANTALLA);
+  await texto('#avisos', SIN_PANTALLA);
   await unidades(12);
   ok(true, 'falla solo el historial: dice que se guardó');
   await recargar();
   await p.click('#lista li:has-text("AKX 1035")');
   await p.waitForSelector('#historial button');
   cortar('historial', 'perdido'); await p.click('#historial button');
-  await texto('#error-ficha', SIN_PANTALLA);
+  await texto('#avisos', SIN_PANTALLA);
   ok(true, 'deshacer, falla solo el historial: dice que se guardó');
 
   // la sesión vence en medio de un guardado de varias filas
