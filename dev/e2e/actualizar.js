@@ -192,6 +192,25 @@ const { chromium } = require('playwright');
   ok((await p.textContent('#ficha-cantidad')).startsWith('20 '), 'en la ficha tampoco');
   await p.click('#vista-filtro .volver'); await p.waitForTimeout(600);
 
+  // ---- abrir sin señal: el error se va cuando vuelve ----
+  reglas.listarFiltros = (route) => route.abort();
+  await p.reload();
+  await texto('#error-lista', 'No se pudo conectar');
+  await p.click('#btn-ingreso'); await p.click('#uso-guardar'); // un error de otra clase
+  await texto('#error-uso', 'Elegí al menos un filtro');
+  await p.evaluate(() => { document.querySelector('#avisos').innerHTML = '<p>sin confirmar</p>'; });
+  await visibilidad('visible');
+  await cantEnLista('WO 106', '20');
+  ok(await p.textContent('#error-lista') === '', 'abrir sin señal: al volver se borra el error de carga');
+  ok(await p.textContent('#error-uso') === 'Elegí al menos un filtro' && await p.textContent('#avisos') === 'sin confirmar', 'y no los demás mensajes');
+  await p.click('#uso-cancelar');
+
+  // la lista no cambió, pero el error viejo igual se va
+  reglas.listarFiltros = (route) => route.abort();
+  await p.click('#btn-stock-excel'); await texto('#error-lista', 'No se pudo conectar');
+  await pasaUnMinuto();
+  ok(await p.textContent('#error-lista') === '', 'con la lista igual, también');
+
   // ---- si falla, no se dice nada ----
   l = cuantos('listarFiltros');
   reglas.listarFiltros = (route) => route.abort();

@@ -89,6 +89,7 @@ const { chromium } = require('playwright');
   await p.fill(fila(1) + ' [name=cantidad]', '3'); await guardarPanel();
   await texto('#error-uso', YA + ' (ingreso de 2)');
   ok((await p.textContent('#error-uso')).startsWith('FAP 2200: ' + YA), 'panel: "ya quedó" no dice que no se pudo registrar');
+  ok(!(await p.textContent('#error-uso')).includes('Para cargar otra cosa'), 'mismo filtro con otra cantidad: no manda a empezar de nuevo');
   await p.click('#uso-cancelar');
   await p.waitForFunction(() => [...document.querySelectorAll('#lista li')].some(li => li.textContent.startsWith('FAP 2200') && li.querySelector('.cant').textContent === '2'));
   ok(await p.isHidden('#form-uso'), 'al cancelar se ve lo que había quedado');
@@ -253,6 +254,47 @@ const { chromium } = require('playwright');
   await texto('#uso-ok', '✓ Ingreso registrado: FAP 2200 × 1, WR 123 × 1');
   await recargar();
   ok(await cant('FAP 2200') === '4' && await cant('WR 123') === '1', 'sesión vencida: cada filtro cuenta una vez');
+
+  // cambiar el filtro después del corte: el que quedó registrado es el primero, no el que se ve en la fila
+  const YA_USO = YA + ' (uso de 1). Revisá el historial del filtro.';
+  const OTRA = ' Para cargar otra cosa, cancelá y empezá de nuevo.';
+  const dice = async (sel, exacto, t) => {
+    await texto(sel, YA);
+    const hay = await p.textContent(sel);
+    ok(hay === exacto, t + (hay === exacto ? '' : ': dice "' + hay + '"'));
+  };
+  const stock = async () => [Number(await cant('FAP 3000')), Number(await cant('W 712/75'))];
+  const [fap, w712] = await stock();
+  await p.click('#btn-uso');
+  await p.fill(fila(1) + ' [name=codigo]', 'FAP 3000');
+  cortar('usar'); await guardarPanel(); await texto('#error-uso', CORTE);
+  await p.fill(fila(1) + ' [name=codigo]', 'W 712/75'); await guardarPanel();
+  await dice('#error-uso', 'FAP 3000: ' + YA_USO + OTRA, 'otro filtro en la fila: nombra al que quedó registrado y dice cómo seguir');
+  await p.click('#uso-cancelar'); await recargar();
+  ok(JSON.stringify(await stock()) === JSON.stringify([fap - 1, w712]), 'se descontó el primero y no el segundo');
+  await p.click('#btn-uso');
+  await p.fill(fila(1) + ' [name=codigo]', 'W 712/75'); await guardarPanel();
+  await texto('#uso-ok', '✓ Uso registrado: W 712/75 × 1');
+  await recargar();
+  ok(JSON.stringify(await stock()) === JSON.stringify([fap - 1, w712 - 1]), 'cancelar y empezar de nuevo registra el segundo');
+
+  // dos filtros sin confirmar en la misma fila
+  await p.click('#btn-uso');
+  await p.fill(fila(1) + ' [name=codigo]', 'FAP 3000');
+  cortar('usar'); await guardarPanel(); await texto('#error-uso', 'FAP 3000: ' + CORTE);
+  await p.fill(fila(1) + ' [name=codigo]', 'W 712/75');
+  cortar('usar', 'perdido'); await guardarPanel(); await texto('#error-uso', 'W 712/75: ' + CORTE);
+  await guardarPanel();
+  await dice('#error-uso', 'FAP 3000 o W 712/75: ' + YA_USO + OTRA, 'la fila se mandó para dos filtros: nombra a los dos');
+  await p.click('#uso-cancelar');
+
+  // lo mismo en el formulario de filtro nuevo
+  await p.click('#btn-nuevo'); await p.fill('#form-accion [name=codigo]', 'OC 60');
+  cortar('crearFiltro'); await guardarForm(); await texto('#form-accion .error', CORTE);
+  await p.fill('#form-accion [name=codigo]', 'OC 61'); await guardarForm();
+  await dice('#form-accion .error', YA + ' (filtro OC 60). Revisá el historial del filtro. Para cargar otra cosa, volvé y empezá de nuevo.', 'filtro nuevo con otro código: dice cuál quedó y cómo seguir');
+  await volver(); await p.waitForSelector('#lista li:has-text("OC 60")');
+  ok((await p.$$('#lista li:has-text("OC 61")')).length === 0, 'el segundo código no se creó');
 
   ok(errores.length === 0, 'sin errores ' + errores.join(', '));
   await b.close();

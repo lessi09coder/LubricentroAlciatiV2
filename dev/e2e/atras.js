@@ -127,7 +127,7 @@ const { chromium } = require('playwright');
   await accion('usar'); await p.fill('#form-accion [name=cantidad]', '99');
   soltar = retener('usar'); await guardarForm(); await atras(); await atras();
   soltar('llega');
-  await texto('#avisos', 'No se guardó lo de FAP 3000: No hay stock suficiente');
+  await texto('#avisos', 'No se pudo registrar FAP 3000: No hay stock suficiente');
   ok(true, 'rechazo tardío: se avisa en la lista');
 
   await p.click('#btn-nuevo'); await p.fill('#form-accion [name=codigo]', 'OC 48');
@@ -174,7 +174,7 @@ const { chromium } = require('playwright');
   await p.fill(fila(1) + ' [name=codigo]', 'W 712/75'); await p.fill(fila(2) + ' [name=codigo]', 'WR 123'); // hay 8 y 2
   soltar = retener('ingresar'); await p.click('#uso-guardar'); await atras();
   await p.click('#btn-salir'); await entrar(); soltar('llega');
-  await texto('#avisos', 'Se registró W 712/75 × 1. No se guardó lo de WR 123: la sesión venció.');
+  await texto('#avisos', 'Se registró W 712/75 × 1. No se pudo registrar WR 123: la sesión venció.');
   await cantEnLista('W 712/75', '9'); await cantEnLista('WR 123', '2');
   ok(await p.isVisible('#vista-lista'), 'cambio de sesión a mitad del panel: no usa la sesión nueva ni la cierra');
 
@@ -335,7 +335,7 @@ const { chromium } = require('playwright');
   await abrir('W 950'); await accion('ingresar'); await p.fill('#form-accion [name=cantidad]', '1');
   soltar = retener('ingresar'); await guardarForm(); await atras(); await atras();
   await abrir('FAP 3000'); await accion('usar'); const otro = retener('usar'); await guardarForm(); await atras(); await atras();
-  soltar('corte'); await texto('#avisos', 'W 950'); otro('corte');
+  soltar('corte'); await texto('#avisos', REVISAR('W 950')); otro('corte');
   await soloAvisa([REVISAR('W 950'), REVISAR('FAP 3000')], 'un aviso no pisa a otro');
 
   // ---- el panel es de quien lo abrió ----
@@ -360,6 +360,90 @@ const { chromium } = require('playwright');
   await entrar('B2');
   ok(await p.isHidden('#form-uso') && await p.isVisible('#btn-uso'), 'sesión vencida: otra persona no recibe el panel');
   await soloAvisa([REVISAR('W 950')], 'y se avisa lo que quedó sin confirmar');
+
+  // ---- irse con el guardado en camino: se dice que sigue y cómo terminó ----
+  const TODAVIA = (cod) => `Todavía se está guardando lo de ${cod}.`;
+  const GUARDADO = (cod) => `Se guardó lo de ${cod}.`;
+  const enRojo = () => p.$$eval('#avisos p', ps => ps.map(x => getComputedStyle(x).borderColor === 'rgb(248, 113, 113)'));
+  await p.reload(); await p.waitForSelector('#lista li');
+  await p.click('#btn-ingreso'); await p.fill(fila(1) + ' [name=codigo]', 'FAP 3000'); await p.fill(fila(1) + ' [name=cantidad]', '20');
+  await guardarPanel(); await p.waitForSelector('#uso-ok:not([hidden])'); await p.waitForTimeout(700); // ya no quedaba
+  habia = Number(await cantidad('FAP 3000'));
+  await abrir('FAP 3000'); await accion('usar'); soltar = retener('usar'); await guardarForm();
+  ok((await avisos()).length === 0, 'mientras espera en el formulario no hay aviso');
+  await atras();
+  await soloAvisa([TODAVIA('FAP 3000')], 'Atrás con el uso en camino: avisa que sigue');
+  await p.click('#vista-filtro .volver'); await p.click('#btn-movs'); await atras(); await vista('lista', 'de paseo mientras guarda');
+  await soloAvisa([TODAVIA('FAP 3000')], 'moverse no borra el aviso');
+  ok(!(await enRojo())[0], 'y no va en rojo');
+  soltar('llega');
+  await soloAvisa([GUARDADO('FAP 3000')], 'al terminar bien lo reemplaza');
+  ok(!(await enRojo())[0], 'tampoco en rojo');
+  await cantEnLista('FAP 3000', String(habia - 1));
+  await abrir('FAP 3000');
+  ok((await avisos()).length === 0, 'terminado, moverse sí lo borra');
+
+  // con ‹ Volver, y termina mal
+  await accion('usar'); soltar = retener('usar'); await guardarForm(); await p.click('#vista-form .volver');
+  await soloAvisa([TODAVIA('FAP 3000')], '‹ Volver con el uso en camino: avisa que sigue');
+  soltar('corte'); await texto('#avisos', REVISAR('FAP 3000'));
+  await soloAvisa([REVISAR('FAP 3000')], 'al terminar mal queda solo el aviso de la falla');
+  ok((await enRojo())[0], 'y ese sí en rojo');
+
+  // dos guardados del mismo filtro: cada uno con su aviso
+  await accion('usar'); soltar = retener('usar'); await guardarForm(); await atras();
+  await accion('usar'); const segundo = retener('usar'); await guardarForm(); await atras();
+  soltar('llega'); await texto('#avisos', GUARDADO('FAP 3000'));
+  await soloAvisa([GUARDADO('FAP 3000'), TODAVIA('FAP 3000')], 'dos en camino: termina uno y el otro sigue');
+  segundo('llega'); await p.waitForFunction(() => !document.querySelector('#avisos').textContent.includes('Todavía'));
+
+  // ya se guardó y se está trayendo la lista: también se fue sin saberlo
+  for (const [como, salir] of [['Atrás', atras], ['‹ Volver', () => p.click('#vista-form .volver')]]) {
+    await accion('ingresar'); await p.fill('#form-accion [name=cantidad]', '1');
+    const trae = retener('listarFiltros');
+    const [resp] = await Promise.all([p.waitForResponse(r => r.request().postData()?.includes('"ingresar"')), guardarForm()]);
+    await resp.finished(); await p.waitForTimeout(100);
+    await salir();
+    await soloAvisa([GUARDADO('FAP 3000')], como + ' durante la recarga: dice que se guardó');
+    trae('llega'); await p.waitForTimeout(500);
+  }
+  await accion('ingresar'); await p.fill('#form-accion [name=cantidad]', '1'); await guardarForm();
+  await vista('filtro', 'guardado sin irse');
+  ok((await avisos()).length === 0, 'si no se fue, no hace falta avisar');
+  await atras();
+
+  // el panel dejado de lado
+  await p.click('#btn-ingreso'); await p.click('#uso-mas');
+  await p.fill(fila(1) + ' [name=codigo]', 'W 950'); await p.fill(fila(2) + ' [name=codigo]', 'WR 123');
+  soltar = retener('ingresar'); await guardarPanel(); await atras();
+  await soloAvisa([TODAVIA('W 950, WR 123')], 'panel dejado mientras guarda: avisa que sigue');
+  await abrir('FAP 3000'); soltar('llega'); await texto('#avisos', GUARDADO('W 950, WR 123'));
+  await soloAvisa([GUARDADO('W 950, WR 123')], 'y al terminar, desde otra vista, que se guardó');
+  await atras();
+  await p.click('#btn-ingreso'); await p.fill(fila(1) + ' [name=codigo]', 'W 950');
+  soltar = retener('ingresar'); await guardarPanel(); await p.click('#btn-salir');
+  await soloAvisa([TODAVIA('W 950')], 'Salir con el panel guardando: avisa que sigue');
+  soltar('corte'); await texto('#avisos', REVISAR('W 950'));
+  await soloAvisa([REVISAR('W 950')], 'y si termina mal, solo la falla');
+  await entrar();
+
+  // cortado, cambia el filtro, reintenta y se va: nombra al que quedó registrado
+  await p.click('#btn-uso'); await p.fill(fila(1) + ' [name=codigo]', 'FAP 3000'); await cortado('usar', guardarPanel, '#error-uso');
+  await p.fill(fila(1) + ' [name=codigo]', 'W 950'); soltar = retener('usar'); await guardarPanel(); await atras(); soltar('llega');
+  await texto('#avisos', 'Eso ya quedó');
+  await soloAvisa(['FAP 3000: Eso ya quedó registrado (uso de 1). Revisá el historial del filtro.'], 'panel dejado: "ya quedó" nombra al filtro correcto');
+  await p.click('#btn-nuevo'); await p.fill('#form-accion [name=codigo]', 'OC 70'); await cortado('crearFiltro', guardarForm, '#form-accion .error');
+  await p.fill('#form-accion [name=codigo]', 'OC 71'); soltar = retener('crearFiltro'); await guardarForm(); await atras(); soltar('llega');
+  await texto('#avisos', 'Eso ya quedó');
+  await soloAvisa(['OC 70: Eso ya quedó registrado (filtro OC 70). Revisá el historial del filtro.'], 'filtro nuevo dejado: también');
+
+  // reintento en camino cuando la sesión vence por otro pedido: no se contradice
+  await abrir('W 950'); await p.waitForSelector('#historial button'); await atras();
+  const venceOtro = retener('historial'); await abrir('FAP 3000'); await accion('usar'); await cortado('usar', guardarForm, '#form-accion .error');
+  soltar = retener('usar'); await guardarForm(); venceOtro('vencida'); await vista('entrar', 'vence la sesión con el reintento en camino');
+  await soloAvisa([TODAVIA('FAP 3000')], 'solo dice que sigue');
+  soltar('llega'); await texto('#avisos', GUARDADO('FAP 3000'));
+  await soloAvisa([GUARDADO('FAP 3000')], 'y que se guardó');
 
   ok(errores.length === 0, 'sin errores ' + errores.join(', '));
   await b.close();

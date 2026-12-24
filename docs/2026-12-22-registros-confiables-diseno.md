@@ -22,7 +22,7 @@ Que el número de la app sea siempre el del estante, antes de cargar el stock re
 **5. El botón Atrás vuelve un paso.** Ficha, formulario, Movimientos y panel de registro son pasos. Desde la lista, Atrás sale de la app. Lo escrito en el panel se conserva si se abre "+ Nuevo filtro" y se vuelve.
 
 ## Qué no cambia
-Tablas de la base, usuarios, claves, permisos y aspecto. Quedan para después: reforzar la entrada, y respaldo y pausa de Supabase.
+Tablas de la base, usuarios, claves, permisos y aspecto.
 
 ## Enfoques considerados
 | Tema | Opciones | Elegido (propuesta de Claude) |
