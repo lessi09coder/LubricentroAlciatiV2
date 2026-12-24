@@ -46,7 +46,9 @@
   window.addEventListener('popstate', function (ev) {
     var antes = nav.actual();
     nav.alVolver(ev.state);
-    if (nav.actual() !== antes) borrarAvisos(); // si no cambió, es el eco de un paso que dio la app
+    if (nav.actual() === antes) return; // es el eco de un paso que dio la app
+    borrarAvisos();
+    trasVolver(antes);
   });
   // Abre una vista porque la persona lo pidió.
   function ir(vista) { borrarAvisos(); nav.abrir(vista); }
@@ -124,8 +126,17 @@
   // Con la conexión colgada no se espera para siempre: se corta y se trata como cualquier corte.
   var ESPERA_MAXIMA = 20000;
 
-  // Llama a una función del servidor (la función "api" de Supabase). Devuelve una promesa.
-  function llamar(fn) {
+  var pedidosPersona = 0, enCurso = 0;
+
+  // Llama a una función del servidor porque la persona lo pidió. Devuelve una promesa.
+  function llamar() {
+    pedidosPersona++;
+    return pedir.apply(null, arguments);
+  }
+
+  // La llamada en sí (a la función "api" de Supabase). Directo solo la usa la actualización automática.
+  function pedir(fn) {
+    enCurso++;
     var args = Array.prototype.slice.call(arguments, 1);
     var corte = new AbortController();
     var reloj = setTimeout(function () { corte.abort(); }, ESPERA_MAXIMA);
@@ -140,6 +151,7 @@
       throw errorDeConexion('No se pudo conectar. Revisá internet y probá de nuevo.');
     }).finally(function () {
       clearTimeout(reloj); // recién acá: el límite cubre también la lectura de la respuesta
+      enCurso--;
     }).then(function (r) {
       if (r && 'ok' in r) return r.ok;
       throw new Error((r && r.error) || 'No se pudo conectar. Probá de nuevo.');
@@ -270,7 +282,7 @@
       var abierta = !!estado.expandidos[t];
       var ul = el('ul', { class: 'lista' });
       (abierta ? deTipo : deTipo.slice(0, POR_COLUMNA)).forEach(function (f) {
-        var li = el('li', { class: f.estado, role: 'button', tabindex: '0' }, [
+        var li = el('li', { class: f.estado, role: 'button', tabindex: '0', 'data-id': f.id }, [
           el('span', { class: 'cod', text: f.codigo }, [el('span', { class: 'det', text: f.marca })]),
           el('span', { class: 'cant', text: String(f.cantidad) })
         ]);
@@ -291,6 +303,58 @@
     });
     $('lista-vacia').hidden = visibles.length > 0;
   }
+
+  // ---- Actualización automática ----
+  // Trae el stock sin que la persona lo pida: no muestra errores, no borra mensajes y no mueve nada de lugar.
+  var VISTAS_AL_DIA = ['lista', 'panel', 'filtro'];
+
+  function refrescar() {
+    if (!estado.token || enCurso || document.visibilityState !== 'visible' || VISTAS_AL_DIA.indexOf(nav.actual()) < 0) return;
+    var antes = pedidosPersona;
+    // Si mientras tanto la persona pidió algo o pasó a otra vista, la respuesta ya no sirve.
+    var vale = function () { return pedidosPersona === antes && VISTAS_AL_DIA.indexOf(nav.actual()) >= 0; };
+    var callar = function () {}; // la sesión vencida ya la atiende pedir()
+    pedir('listarFiltros', estado.token).then(function (l) {
+      if (!vale()) return;
+      if (JSON.stringify(l) !== JSON.stringify(estado.filtros)) {
+        estado.filtros = l;
+        repintarLista();
+      }
+      if (nav.actual() === 'filtro') refrescarFicha(vale);
+    }, callar);
+  }
+
+  // Repinta la ficha solo si cambió su filtro, y junto con su historial: si este no llega, se reintenta después.
+  function refrescarFicha(vale) {
+    var id = estado.actual.id;
+    var f = estado.filtros.filter(function (x) { return x.id === id; })[0];
+    var sePuede = function () { return vale() && enFicha(id)() && $('confirmar-borrar').hidden; };
+    if (!f || JSON.stringify(f) === JSON.stringify(estado.actual) || !sePuede()) return;
+    pedir('historial', estado.token, id).then(function (movs) {
+      if (!sePuede()) return;
+      estado.actual = f;
+      pintarDatosFicha();
+      pintarHistorial(movs);
+    }, function () {});
+  }
+
+  // Si el foco estaba en un filtro o en "Ver todos", sigue ahí.
+  function repintarLista() {
+    var foco = document.activeElement, id = foco.getAttribute('data-id'), columna = foco.closest('#lista .columna');
+    pintarLista();
+    if (!columna) return;
+    var nuevo = id ? $('lista').querySelector('li[data-id="' + CSS.escape(id) + '"]')
+      : $('lista').querySelector('[data-tipo="' + columna.getAttribute('data-tipo') + '"] .ver-mas');
+    if (nuevo) nuevo.focus({ preventScroll: true });
+  }
+
+  function esPrincipal(vista) { return vista === 'lista' || vista === 'panel'; }
+
+  // Solo cuando vuelve la persona: los regresos que da la app tras guardar ya recargan la lista.
+  function trasVolver(antes) { if (!esPrincipal(antes) && esPrincipal(nav.actual())) refrescar(); }
+
+  document.addEventListener('visibilitychange', refrescar);
+  setInterval(refrescar, 60000);
 
   TIPOS.forEach(function (t) { $('filtro-tipo').appendChild(el('option', { value: t, text: t })); });
   MARCAS.forEach(function (m) { $('filtro-marca').appendChild(el('option', { value: m, text: m })); });
@@ -546,6 +610,12 @@
   }
 
   function pintarFicha() {
+    pintarDatosFicha();
+    $('confirmar-borrar').hidden = true;
+    $('error-ficha').textContent = '';
+  }
+
+  function pintarDatosFicha() {
     var f = estado.actual;
     $('ficha-codigo').textContent = f.codigo;
     $('ficha-datos').textContent = f.tipo + ' · ' + f.marca + ' · mínimo ' + f.minimo;
@@ -553,49 +623,57 @@
     c.className = 'cantidad ' + f.estado;
     c.textContent = f.cantidad + (f.cantidad === 1 ? ' unidad' : ' unidades');
     if (f.estado !== 'ok') c.appendChild(el('small', { text: f.estado === 'sin_stock' ? 'Sin stock' : 'Para pedir' }));
-    $('confirmar-borrar').hidden = true;
-    $('error-ficha').textContent = '';
   }
 
   var historialPedido = 0;
   function cargarHistorial() {
-    var ul = $('historial'), n = ++historialPedido, id = estado.actual.id, codigo = estado.actual.codigo;
+    var ul = $('historial'), n = ++historialPedido, id = estado.actual.id;
     // Si ya se pidió otro o se salió de la ficha, lo que llegue no va.
     var vale = function () { return n === historialPedido && estado.actual && estado.actual.id === id; };
     ul.textContent = '';
     ul.appendChild(el('li', { text: 'Cargando…' }));
     return llamar('historial', estado.token, id).then(function (movs) {
-      if (!vale()) return;
-      ul.textContent = '';
-      movs.forEach(function (m) {
-        var signo = m.cantidad > 0 ? '+' + m.cantidad : m.cantidad < 0 ? String(m.cantidad) : '';
-        var titulo = NOMBRES_MOV[m.tipo] + (signo ? ' ' + signo : '');
-        var extra = m.motivo && m.tipo !== 'deshacer' ? ' · ' + m.motivo : '';
-        if (m.tipo === 'correccion') {
-          try {
-            var d = JSON.parse(m.detalle);
-            extra = ' · ' + Object.keys(d.despues).map(function (k) { return (NOMBRES_CAMPO[k] || k) + ': ' + d.antes[k] + ' → ' + d.despues[k]; }).join(', ');
-          } catch (e) { /* detalle ilegible: se omite */ }
-        }
-        var li = el('li', { class: m.deshecho ? 'deshecho' : '' }, [
-          el('span', { class: 'info', text: titulo + extra }, [el('small', { text: m.fecha + ' · ' + m.usuarioNombre })])
-        ]);
-        if (m.puedeDeshacer) {
-          var b = el('button', { type: 'button', text: 'Deshacer' });
-          b.addEventListener('click', function () {
-            borrarAvisos();
-            conBoton(b, llamar('deshacer', estado.token, m.id).then(function () {
-              return refrescarVisible().catch(avisarSinActualizar);
-            })).catch(function (e) { mostrarFallo(e, enFicha(id), textoTardio(e, codigo)); });
-          });
-          li.appendChild(b);
-        }
-        ul.appendChild(li);
-      });
+      if (vale()) pintarHistorial(movs);
     }).catch(function (e) { if (vale()) { ul.textContent = ''; throw e; } }); // el mensaje depende de si antes se guardó algo
   }
 
-  document.querySelectorAll('.volver').forEach(function (b) { b.addEventListener('click', function () { borrarAvisos(); nav.volver(); }); });
+  // Los movimientos del filtro que está en la ficha.
+  function pintarHistorial(movs) {
+    var ul = $('historial'), id = estado.actual.id, codigo = estado.actual.codigo;
+    ul.textContent = '';
+    movs.forEach(function (m) {
+      var signo = m.cantidad > 0 ? '+' + m.cantidad : m.cantidad < 0 ? String(m.cantidad) : '';
+      var titulo = NOMBRES_MOV[m.tipo] + (signo ? ' ' + signo : '');
+      var extra = m.motivo && m.tipo !== 'deshacer' ? ' · ' + m.motivo : '';
+      if (m.tipo === 'correccion') {
+        try {
+          var d = JSON.parse(m.detalle);
+          extra = ' · ' + Object.keys(d.despues).map(function (k) { return (NOMBRES_CAMPO[k] || k) + ': ' + d.antes[k] + ' → ' + d.despues[k]; }).join(', ');
+        } catch (e) { /* detalle ilegible: se omite */ }
+      }
+      var li = el('li', { class: m.deshecho ? 'deshecho' : '' }, [
+        el('span', { class: 'info', text: titulo + extra }, [el('small', { text: m.fecha + ' · ' + m.usuarioNombre })])
+      ]);
+      if (m.puedeDeshacer) {
+        var b = el('button', { type: 'button', text: 'Deshacer' });
+        b.addEventListener('click', function () {
+          borrarAvisos();
+          conBoton(b, llamar('deshacer', estado.token, m.id).then(function () {
+            return refrescarVisible().catch(avisarSinActualizar);
+          })).catch(function (e) { mostrarFallo(e, enFicha(id), textoTardio(e, codigo)); });
+        });
+        li.appendChild(b);
+      }
+      ul.appendChild(li);
+    });
+  }
+
+  document.querySelectorAll('.volver').forEach(function (b) { b.addEventListener('click', function () {
+    var antes = nav.actual();
+    borrarAvisos();
+    nav.volver();
+    trasVolver(antes);
+  }); });
 
   document.querySelectorAll('[data-accion]').forEach(function (b) {
     b.addEventListener('click', function () {
