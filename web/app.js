@@ -43,6 +43,9 @@
     return e;
   }
 
+  // La respuesta del servidor cuando ese número ya se guardó con otros datos.
+  function yaQuedo(e) { return e.message.indexOf('Eso ya quedó registrado') === 0; }
+
   // Para los guardados con número de operación, que se pueden reintentar sin miedo.
   function sinConfirmar(e) {
     if (e.sinConexion) e.message = 'No se pudo confirmar. Tocá Guardar de nuevo: no se registra dos veces.';
@@ -56,11 +59,16 @@
     };
   }
 
+  // Con la conexión colgada no se espera para siempre: se corta y se trata como cualquier corte.
+  var ESPERA_MAXIMA = 20000;
+
   // Llama a una función del servidor (la función "api" de Supabase). Devuelve una promesa.
   function llamar(fn) {
     var args = Array.prototype.slice.call(arguments, 1);
+    var corte = new AbortController();
+    var reloj = setTimeout(function () { corte.abort(); }, ESPERA_MAXIMA);
     return fetch(window.CONFIG.API_URL, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: corte.signal,
       body: JSON.stringify({ fn: fn, args: args })
     }).then(function (res) {
       var fallo = function () { throw errorDeConexion('No se pudo conectar. Probá de nuevo.'); };
@@ -68,6 +76,8 @@
       return res.json().catch(fallo);
     }, function () {
       throw errorDeConexion('No se pudo conectar. Revisá internet y probá de nuevo.');
+    }).finally(function () {
+      clearTimeout(reloj); // recién acá: el límite cubre también la lectura de la respuesta
     }).then(function (r) {
       if (r && 'ok' in r) return r.ok;
       throw new Error((r && r.error) || 'No se pudo conectar. Probá de nuevo.');
@@ -190,6 +200,7 @@
   };
   var modo = null;
   var hechos = []; // lo ya guardado desde que se abrió el panel
+  var listaDudosa = false; // hubo una fila sin confirmar: al cancelar se recarga, aunque después se haya quitado
 
   // Los filtros más parecidos a lo escrito: primero el exacto, después los que empiezan igual, después los que lo contienen.
   function sugerencias(texto) {
@@ -269,6 +280,7 @@
   function abrirUso(m) {
     modo = m;
     hechos = [];
+    listaDudosa = false;
     $('uso-titulo').textContent = MODOS[m].titulo;
     $('uso-guardar').textContent = m === 'uso' ? 'Guardar uso' : 'Guardar ingreso';
     $('form-uso').className = 'panel-uso ' + m;
@@ -324,11 +336,19 @@
     return pedido;
   }
 
+  // Mientras se guarda no se toca el panel: una fila agregada o cambiada ahí se perdería sin aviso.
+  // Tampoco se cancela a mitad de camino, porque todavía no se sabe qué quedó guardado.
+  function bloquearPanel(si) {
+    Array.prototype.forEach.call($('uso-filas').querySelectorAll('input, button'), function (x) { x.disabled = si; });
+    $('uso-mas').disabled = si;
+    $('uso-cancelar').disabled = si;
+  }
+
   $('btn-uso').addEventListener('click', function () { abrirUso('uso'); });
   $('btn-ingreso').addEventListener('click', function () { abrirUso('ingreso'); });
   $('uso-mas').addEventListener('click', agregarFilaUso);
   $('uso-cancelar').addEventListener('click', function () {
-    var cambio = hechos.length || $('uso-filas').querySelector('[data-incierta]');
+    var cambio = hechos.length || listaDudosa;
     cerrarUso();
     if (cambio) recargarTrasRegistrar();
   });
@@ -342,7 +362,8 @@
       actualizarFilasUso();
     }).catch(sinConfirmar).catch(function (e) {
       if (e.sinConexion) item.fila.dataset.incierta = '1';
-      if (e.message !== 'SESION_VENCIDA') e.message = (e.sinConexion ? codigo + ': ' : 'No se pudo registrar ' + codigo + ': ') + e.message;
+      if (e.sinConexion || yaQuedo(e)) listaDudosa = true;
+      if (e.message !== 'SESION_VENCIDA') e.message = (e.sinConexion || yaQuedo(e) ? codigo + ': ' : 'No se pudo registrar ' + codigo + ': ') + e.message;
       throw e;
     });
   }
@@ -355,10 +376,9 @@
     var cadena = pedido.reduce(function (p, item) {
       return p.then(function () { return registrarFila(item); });
     }, Promise.resolve());
-    // Sin cancelar a mitad de camino: todavía no se sabe qué quedó guardado.
-    $('uso-cancelar').disabled = true;
+    bloquearPanel(true);
     conBoton(ev.target.querySelector('button[type=submit]'), cadena)
-      .finally(function () { $('uso-cancelar').disabled = false; })
+      .finally(function () { bloquearPanel(false); })
       .then(function () {
         cerrarUso();
         return recargarTrasRegistrar();
@@ -374,7 +394,7 @@
     if (!estado.actual) return;
     pintarFicha();
     mostrar('filtro');
-    cargarHistorial();
+    cargarHistorial().catch(function (e) { filtroPerdido(e, $('error-ficha')); });
   }
 
   function pintarFicha() {
@@ -420,7 +440,7 @@
         }
         ul.appendChild(li);
       });
-    }).catch(function (e) { ul.textContent = ''; filtroPerdido(e, $('error-ficha')); });
+    }).catch(function (e) { ul.textContent = ''; throw e; }); // el mensaje depende de si antes se guardó algo
   }
 
   function volverALista() {
@@ -440,10 +460,30 @@
 
   document.querySelectorAll('.volver').forEach(function (b) {
     b.addEventListener('click', function () {
-      if (!$('vista-form').hidden && estado.actual && estado.form !== 'nuevo') { mostrar('filtro'); return; }
-      mostrar('lista'); pintarLista();
+      var enForm = !$('vista-form').hidden;
+      var destino = enForm && estado.actual && estado.form !== 'nuevo' ? 'filtro' : 'lista';
+      mostrar(destino);
+      if (destino === 'lista') pintarLista();
+      if (enForm && $('form-accion').dataset.incierta) actualizarTrasIncierto(destino);
     });
   });
+
+  // Se salió de un formulario sin saber qué quedó guardado: trae lo que hay en el servidor,
+  // sin mover a la persona de la pantalla en la que esté.
+  function actualizarTrasIncierto(destino) {
+    var errorId = destino === 'lista' ? 'error-lista' : 'error-ficha';
+    var id = destino === 'filtro' && estado.actual.id;
+    $(errorId).textContent = '';
+    cargarLista().then(function () {
+      if (!id || $('vista-filtro').hidden || estado.actual.id !== id) return;
+      estado.actual = estado.filtros.filter(function (f) { return f.id === id; })[0];
+      if (!estado.actual) { mostrar('lista'); return; }
+      pintarFicha();
+      return cargarHistorial();
+    }).catch(function (e) {
+      if (e.message !== 'SESION_VENCIDA') $(errorId).textContent = 'No se pudo actualizar la pantalla.';
+    });
+  }
 
   document.querySelectorAll('[data-accion]').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -535,6 +575,7 @@
     var form = $('form-accion');
     form.textContent = '';
     form.dataset.op = nuevaOperacion();
+    delete form.dataset.incierta;
     def.campos().forEach(function (c) { form.appendChild(c); });
     form.appendChild(el('p', { class: 'error', role: 'alert' }));
     form.appendChild(el('button', { type: 'submit', class: 'primario', text: 'Guardar' }));
@@ -557,7 +598,10 @@
       });
     });
     conBoton(f.querySelector('button[type=submit]'), guardado)
-      .catch(function (e) { filtroPerdido(e, err); });
+      .catch(function (e) {
+        if (e.sinConexion || yaQuedo(e)) f.dataset.incierta = '1';
+        filtroPerdido(e, err);
+      });
   });
 
   // ---- Movimientos entre fechas ----

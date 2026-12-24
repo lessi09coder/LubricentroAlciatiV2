@@ -21,7 +21,7 @@ const { chromium } = require('playwright');
   const guardarForm = () => p.click('#form-accion button[type=submit]');
 
   // Cada corte se usa una vez, con el primer pedido de esa función.
-  // 'guardado': el servidor guarda y la respuesta no llega. 'perdido': no llega al servidor. '502': respuesta HTML.
+  // 'guardado': el servidor guarda y la respuesta no llega. 'colgado': guarda y no responde nunca. 'vencida': sesión vencida. 'perdido': no llega al servidor. '502': respuesta HTML.
   let cortes = {};
   const pedidos = [];
   await p.route('**/api', async (route) => {
@@ -30,8 +30,10 @@ const { chromium } = require('playwright');
     const c = cortes[fn];
     if (!c || c.saltar-- > 0) return route.continue();
     delete cortes[fn];
+    if (c.como === 'vencida') return route.fulfill({ contentType: 'application/json', body: '{"error":"SESION_VENCIDA"}' });
     if (c.como === '502') return route.fulfill({ status: 502, contentType: 'text/html', body: '<html><body>Bad Gateway</body></html>' });
     if (c.como === 'guardado') await route.fetch();
+    if (c.como === 'colgado') return route.fetch(); // se guarda y la página no recibe nada
     return route.abort();
   });
   const cortar = (fn, como, saltar) => { cortes[fn] = { como: como || 'guardado', saltar: saltar || 0 }; };
@@ -86,6 +88,7 @@ const { chromium } = require('playwright');
   await texto('#error-uso', CORTE);
   await p.fill(fila(1) + ' [name=cantidad]', '3'); await guardarPanel();
   await texto('#error-uso', YA + ' (ingreso de 2)');
+  ok((await p.textContent('#error-uso')).startsWith('FAP 2200: ' + YA), 'panel: "ya quedó" no dice que no se pudo registrar');
   await p.click('#uso-cancelar');
   await p.waitForFunction(() => [...document.querySelectorAll('#lista li')].some(li => li.textContent.startsWith('FAP 2200') && li.querySelector('.cant').textContent === '2'));
   ok(await p.isHidden('#form-uso'), 'al cancelar se ve lo que había quedado');
@@ -145,6 +148,111 @@ const { chromium } = require('playwright');
   cortar('listarFiltros', 'perdido'); await p.click('[data-accion=borrar]');
   await texto('#error-lista', SIN_PANTALLA);
   ok(await p.isVisible('#vista-lista'), 'vuelve a la lista');
+
+  // Volver desde un formulario cortado: lo que se ve tiene que ser lo del servidor
+  const unidades = async (n) => texto('#ficha-cantidad', n + ' unidades');
+  const abrirAccion = async (cod, accion) => {
+    await recargar();
+    await p.click(`#lista li:has-text("${cod}")`);
+    await p.click(`[data-accion=${accion}]`);
+  };
+  const volver = () => p.click('#vista-form .volver');
+
+  await abrirAccion('FAP 3000', 'usar'); // hay 11
+  await p.fill('#form-accion [name=cantidad]', '2');
+  cortar('usar'); await guardarForm();
+  await texto('#form-accion .error', CORTE);
+  await p.fill('#form-accion [name=cantidad]', '3'); await guardarForm();
+  await texto('#form-accion .error', YA + ' (uso de 2)');
+  await volver();
+  await unidades(9);
+  await p.waitForSelector('#historial li:has-text("Uso -2")');
+  ok(true, 'volver tras "ya quedó registrado": cantidad e historial al día');
+
+  await p.click('[data-accion=ingresar]');
+  await p.fill('#form-accion [name=cantidad]', '4');
+  cortar('ingresar'); await guardarForm();
+  await texto('#form-accion .error', CORTE);
+  await volver();
+  await unidades(13);
+  await p.click('#vista-filtro .volver');
+  ok(await cant('FAP 3000') === '13', 'volver apenas ocurrió el corte: ficha y lista al día');
+
+  await p.click('#btn-nuevo');
+  await p.fill('#form-accion [name=codigo]', 'OC 48');
+  cortar('crearFiltro'); await guardarForm();
+  await texto('#form-accion .error', CORTE);
+  await volver();
+  await p.waitForSelector('#lista li:has-text("OC 48")');
+  ok(true, 'volver de un filtro nuevo cortado: aparece en la lista');
+
+  await abrirAccion('FAP 3000', 'ingresar');
+  await p.fill('#form-accion [name=cantidad]', '1');
+  cortar('ingresar'); await guardarForm();
+  await texto('#form-accion .error', CORTE);
+  cortar('listarFiltros', 'perdido'); await volver();
+  await texto('#error-ficha', 'No se pudo actualizar la pantalla.');
+  ok(await p.isVisible('#vista-filtro'), 'volver sin conexión: avisa en la ficha');
+
+  // conexión colgada: a los 20 segundos se trata como un corte
+  await p.clock.install();
+  await recargar();
+  await p.click('#btn-ingreso');
+  await p.fill(fila(1) + ' [name=codigo]', 'AKX 1035'); // hay 9
+  cortar('ingresar', 'colgado'); await guardarPanel();
+  await p.clock.fastForward(19000);
+  ok(await p.isDisabled('#uso-guardar'), 'a los 19 segundos sigue esperando');
+  const bloqueados = () => Promise.all(['#uso-mas', '#uso-cancelar', fila(1) + ' [name=codigo]', fila(1) + ' [name=cantidad]', fila(1) + ' .quitar']
+    .map(sel => p.$eval(sel, e => e.disabled)));
+  ok((await bloqueados()).every(x => x), 'mientras guarda no se puede tocar el panel');
+  await p.clock.fastForward(2000);
+  await texto('#error-uso', CORTE);
+  ok(!(await p.isDisabled('#uso-guardar')) && !(await p.isDisabled('#uso-cancelar')), 'colgado: se puede reintentar o cancelar');
+  ok((await bloqueados()).every(x => !x), 'al terminar mal se puede volver a editar');
+  await guardarPanel();
+  await texto('#uso-ok', '✓ Ingreso registrado: AKX 1035 × 1');
+  await recargar();
+  ok(await cant('AKX 1035') === '10', 'colgado y reintento: una sola vez');
+
+  // quitar la fila cortada y cancelar: igual se recarga
+  await p.click('#btn-ingreso'); await p.click('#uso-mas');
+  await p.fill(fila(1) + ' [name=codigo]', 'AKX 1035'); // hay 10
+  await p.fill(fila(2) + ' [name=codigo]', 'W 950');
+  cortar('ingresar'); await guardarPanel();
+  await texto('#error-uso', CORTE);
+  await p.click(fila(1) + ' .quitar');
+  await p.click('#uso-cancelar');
+  await p.waitForFunction(() => [...document.querySelectorAll('#lista li')].some(li => li.textContent.startsWith('AKX 1035') && li.querySelector('.cant').textContent === '11'));
+  ok(true, 'quitar la fila cortada no evita la recarga al cancelar');
+
+  // después de guardar solo falla el historial
+  await abrirAccion('AKX 1035', 'ingresar');
+  await p.fill('#form-accion [name=cantidad]', '1');
+  cortar('historial', 'perdido'); await guardarForm();
+  await texto('#error-ficha', SIN_PANTALLA);
+  await unidades(12);
+  ok(true, 'falla solo el historial: dice que se guardó');
+  await recargar();
+  await p.click('#lista li:has-text("AKX 1035")');
+  await p.waitForSelector('#historial button');
+  cortar('historial', 'perdido'); await p.click('#historial button');
+  await texto('#error-ficha', SIN_PANTALLA);
+  ok(true, 'deshacer, falla solo el historial: dice que se guardó');
+
+  // la sesión vence en medio de un guardado de varias filas
+  await recargar();
+  await p.click('#btn-ingreso'); await p.click('#uso-mas');
+  await p.fill(fila(1) + ' [name=codigo]', 'FAP 2200'); // hay 3
+  await p.fill(fila(2) + ' [name=codigo]', 'WR 123'); // hay 0
+  cortar('ingresar', 'vencida', 1); await guardarPanel();
+  await p.waitForSelector('#vista-entrar:not([hidden])');
+  await p.fill('[name=codigo] >> nth=0', 'A1'); await p.fill('[name=clave]', '1234'); await p.click('#form-entrar button');
+  await p.waitForSelector('#vista-lista:not([hidden]) #lista li');
+  ok(await filas() === 1 && await p.inputValue(fila(1) + ' [name=codigo]') === 'WR 123', 'al volver a entrar queda solo la fila pendiente');
+  await guardarPanel();
+  await texto('#uso-ok', '✓ Ingreso registrado: FAP 2200 × 1, WR 123 × 1');
+  await recargar();
+  ok(await cant('FAP 2200') === '4' && await cant('WR 123') === '1', 'sesión vencida: cada filtro cuenta una vez');
 
   ok(errores.length === 0, 'sin errores ' + errores.join(', '));
   await b.close();
