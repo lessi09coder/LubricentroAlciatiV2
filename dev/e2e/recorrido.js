@@ -19,7 +19,9 @@ const { chromium } = require(require('child_process').execSync('npm root -g').to
   ok((await p.textContent('#aviso-pedir')).includes('3 filtros para pedir'), 'aviso: ' + await p.textContent('#aviso-pedir'));
   await shot('2-lista');
   await p.click('#aviso-pedir'); ok((await filas()).length === 3, 'solo para pedir'); await p.click('#aviso-pedir');
-  await p.fill('#buscar', 'fap'); ok((await filas()).join() === 'FAP 2200,FAP 3000', 'buscador'); await p.fill('#buscar', '');
+  await p.fill('#buscar', 'fap'); ok((await filas()).join() === 'FAP 2200,FAP 3000', 'buscador');
+  await p.fill('#buscar', 'w712'); ok((await filas()).join() === 'W 712/75', 'buscador sin espacios ni barra');
+  await p.fill('#buscar', '/'); ok((await filas()).length === 6, 'buscar solo signos no filtra'); await p.fill('#buscar', '');
   await p.selectOption('#filtro-marca', 'OTRO'); ok((await filas()).length === 2, 'filtro marca'); await p.selectOption('#filtro-marca', '');
 
   await p.click('#btn-nuevo');
