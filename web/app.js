@@ -99,7 +99,7 @@
   }
 
   function pintarLista() {
-    var q = normalizar($('buscar').value), tipo = $('filtro-tipo').value, marca = $('filtro-marca').value;
+    var q = claveCodigo($('buscar').value), tipo = $('filtro-tipo').value, marca = $('filtro-marca').value;
     var paraPedir = estado.filtros.filter(function (f) { return f.estado !== 'ok'; });
     var aviso = $('aviso-pedir');
     aviso.hidden = paraPedir.length === 0;
@@ -109,7 +109,7 @@
     aviso.classList.toggle('activo', estado.soloPedir);
 
     var visibles = estado.filtros.filter(function (f) {
-      return (!q || normalizar(f.codigo).indexOf(q) >= 0) && (!tipo || f.tipo === tipo) &&
+      return (!q || claveCodigo(f.codigo).indexOf(q) >= 0) && (!tipo || f.tipo === tipo) &&
         (!marca || f.marca === marca) && (!estado.soloPedir || f.estado !== 'ok');
     });
     // Una columna por tipo, con hasta POR_COLUMNA filtros y un botón para ver el resto.
@@ -157,15 +157,12 @@
   };
   var modo = null;
 
-  // Para comparar códigos sin importar espacios, barras ni guiones: "w712" encuentra "W 712/75".
-  function clave(t) { return normalizar(t).replace(/[^A-Z0-9]/g, ''); }
-
   // Los filtros más parecidos a lo escrito: primero el exacto, después los que empiezan igual, después los que lo contienen.
   function sugerencias(texto) {
-    var q = clave(texto);
+    var q = claveCodigo(texto);
     if (!q) return [];
     return estado.filtros.map(function (f) {
-      var k = clave(f.codigo), i = k.indexOf(q);
+      var k = claveCodigo(f.codigo), i = k.indexOf(q);
       return { f: f, puntos: k === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : -1, largo: k.length };
     }).filter(function (x) { return x.puntos >= 0; }).sort(function (a, b) {
       return a.puntos - b.puntos || a.largo - b.largo || (a.f.codigo < b.f.codigo ? -1 : 1);
@@ -252,6 +249,14 @@
     $('botones-mov').hidden = false;
   }
 
+  // El filtro escrito en una fila. Primero el código tal cual (puede haber filtros viejos que solo
+  // difieren en espacios o signos); si no, comparando sin ellos.
+  function buscarPorCodigo(codigo) {
+    var k = claveCodigo(codigo);
+    return estado.filtros.filter(function (x) { return normalizar(x.codigo) === codigo; })[0] ||
+      (k ? estado.filtros.filter(function (x) { return claveCodigo(x.codigo) === k; })[0] : undefined);
+  }
+
   // Revisa las filas (y el stock si es un uso) y devuelve [{ filtro, cantidad }] o tira un error con el motivo.
   function pedidoUso() {
     var vistos = {}, pedido = [];
@@ -259,7 +264,7 @@
       var codigo = normalizar(fila.querySelector('[name=codigo]').value);
       var cant = fila.querySelector('[name=cantidad]').value.trim();
       if (!codigo) return;
-      var f = estado.filtros.filter(function (x) { return normalizar(x.codigo) === codigo; })[0];
+      var f = buscarPorCodigo(codigo);
       if (!f) throw new Error('No existe el filtro ' + codigo + '. Elegilo de la lista.');
       if (vistos[f.id]) throw new Error(f.codigo + ' está repetido');
       vistos[f.id] = true;
@@ -507,9 +512,9 @@
   }
 
   function detalleFiltrado() {
-    var tipo = $('movs-tipo').value, quien = $('movs-quien').value, q = normalizar($('movs-codigo').value);
+    var tipo = $('movs-tipo').value, quien = $('movs-quien').value, q = claveCodigo($('movs-codigo').value);
     return informe.detalle.filter(function (m) {
-      return (!tipo || m.tipo === tipo) && (!quien || m.usuarioNombre === quien) && (!q || normalizar(m.codigo).indexOf(q) >= 0);
+      return (!tipo || m.tipo === tipo) && (!quien || m.usuarioNombre === quien) && (!q || claveCodigo(m.codigo).indexOf(q) >= 0);
     });
   }
 

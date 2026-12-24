@@ -135,14 +135,15 @@ export function crearServicio(repo, reloj, nuevoId) {
 
   function datosValidos(datos, idPropio) {
     var codigo = R_.normalizarCodigo(datos.codigo);
-    if (!codigo) throw new Error('Falta el código');
+    var clave = R_.claveCodigo(codigo);
+    if (!clave) throw new Error('Falta el código');
     var tipo = deLista_(R_.TIPOS, datos.tipo, 'Tipo inválido');
     var marca = deLista_(R_.MARCAS, datos.marca, 'Marca inválida');
     var minimo = minimo_(datos.minimo);
-    var repetido = filtrosVivos().some(function (f) {
-      return String(f.id) !== String(idPropio) && R_.normalizarCodigo(f.codigo) === codigo;
-    });
-    if (repetido) throw new Error('Ya existe un filtro con ese código');
+    var repetido = filtrosVivos().filter(function (f) {
+      return String(f.id) !== String(idPropio) && R_.claveCodigo(f.codigo) === clave;
+    })[0];
+    if (repetido) throw new Error('Ya existe un filtro con ese código: ' + repetido.codigo);
     return { codigo: codigo, tipo: tipo, marca: marca, minimo: minimo };
   }
 

@@ -14,6 +14,12 @@ export function normalizarCodigo(texto) {
   return String(texto == null ? '' : texto).trim().replace(/\s+/g, ' ').toUpperCase();
 }
 
+// Para comparar códigos sin importar mayúsculas, espacios, barras ni guiones.
+// Debe coincidir con claveCodigo de web/codigos.js (hay una prueba que lo verifica).
+export function claveCodigo(texto) {
+  return String(texto == null ? '' : texto).toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
 export function validarCantidad(valor, opciones) {
   var permitirCero = !!(opciones && opciones.permitirCero);
   var texto = String(valor == null ? '' : valor).trim();

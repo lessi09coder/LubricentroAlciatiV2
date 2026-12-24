@@ -32,7 +32,23 @@ test('crear con cantidad inicial 0 es válido', () => {
 test('código repetido (sin importar mayúsculas ni espacios) se rechaza', () => {
   const { servicio, token } = conSesion();
   servicio.crearFiltro(token, nuevo({ codigo: 'w712' }));
-  assert.throws(() => servicio.crearFiltro(token, nuevo({ codigo: ' W712 ' })), /^Error: Ya existe un filtro con ese código$/);
+  assert.throws(() => servicio.crearFiltro(token, nuevo({ codigo: ' W712 ' })), /^Error: Ya existe un filtro con ese código: W712$/);
+});
+
+test('código repetido sin importar espacios, barras ni guiones: nombra el que ya está', () => {
+  const { servicio, repo, token } = conSesion();
+  const { id } = servicio.crearFiltro(token, nuevo({ codigo: 'W 712/75' }));
+  const otro = servicio.crearFiltro(token, nuevo({ codigo: 'W 950' })).id;
+  const aviso = /^Error: Ya existe un filtro con ese código: W 712\/75$/;
+  assert.throws(() => servicio.crearFiltro(token, nuevo({ codigo: 'w712-75' })), aviso);
+  assert.throws(() => servicio.corregirFiltro(token, otro, nuevo({ codigo: 'w712-75' })), aviso);
+  servicio.corregirFiltro(token, id, nuevo({ codigo: 'W712/75' }));
+  assert.strictEqual(repo.leer('Filtros').find(x => x.id === id).codigo, 'W712/75');
+});
+
+test('un código sin letras ni números se rechaza', () => {
+  const { servicio, token } = conSesion();
+  assert.throws(() => servicio.crearFiltro(token, nuevo({ codigo: '/' })), /^Error: Falta el código$/);
 });
 
 test('código vacío, tipo o marca fuera de lista se rechazan', () => {

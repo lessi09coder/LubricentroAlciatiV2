@@ -48,14 +48,22 @@ test('la pantalla usa los mismos tipos y marcas que las reglas', () => {
   assert.ok(html.includes('var MARCAS = ' + JSON.stringify(R.MARCAS).replace(/"/g, "'").replace(/,/g, ', ') + ';'));
 });
 
-// aCsv vive en la página (web/csv.js); se carga acá para probarla.
-function cargarACsv() {
+// Algunas funciones viven en la página (web/*.js); se cargan acá para probarlas.
+function cargarDeWeb(archivo) {
   const fs = require('fs'), vm = require('vm'), path = require('path');
-  const html = fs.readFileSync(path.join(__dirname, '../web/csv.js'), 'utf8');
   const ctx = {};
-  vm.runInNewContext(html.replace(/<\/?script>/g, ''), ctx);
-  return ctx.aCsv;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../web', archivo), 'utf8'), ctx);
+  return ctx;
 }
+const cargarACsv = () => cargarDeWeb('csv.js').aCsv;
+
+test('claveCodigo: igual en el servidor y en la página', () => {
+  const web = cargarDeWeb('codigos.js').claveCodigo;
+  for (const [t, k] of [['w 712/75', 'W71275'], [' W-712 / 75 ', 'W71275'], ['/', ''], [null, '']]) {
+    assert.strictEqual(R.claveCodigo(t), k);
+    assert.strictEqual(web(t), k);
+  }
+});
 
 test('aCsv: separado por ;, con BOM, comillas cuando hace falta', () => {
   const csv = cargarACsv()(['Fecha', 'Código', 'Motivo'], [['20/12/2026 18:00', 'W 1', 'dijo "hola"; chau'], ['x', 'y', '']]);
