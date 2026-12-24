@@ -1,6 +1,6 @@
 # Registros confiables y uso diario — diseño
 
-Pedido por Alexis el 21/12/2026, después de la revisión de la app. **Falta su aprobación.**
+Pedido por Alexis el 21/12/2026, después de la revisión de la app. Aprobado por Alexis el 23/12/2026 ("dale").
 
 ## Para qué
 Que el número de la app sea siempre el del estante, antes de cargar el stock real de los 49 filtros. Los cinco problemas se reprodujeron en una copia de prueba.

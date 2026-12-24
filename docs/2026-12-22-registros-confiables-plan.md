@@ -27,7 +27,7 @@
 
 ---
 
-### Tarea 1: Número de operación en el servidor
+### Task 1: Número de operación en el servidor
 
 **Archivos:** modificar `supabase/functions/_shared/servicio.js`; probar en `test/servicio-movimientos.test.js`, `test/servicio-filtros.test.js`, `test/db.test.js`.
 
@@ -70,7 +70,7 @@ test('sin número sigue igual; con uno mal formado se rechaza', () => {
 - [ ] **Paso 4:** `npm test` → todo pasa. Repetir `test/db.test.js` con `DATABASE_URL` apuntando a un Postgres local descartable (**borra las tablas; nunca la base real**).
 - [ ] **Paso 5:** commit `no registrar dos veces la misma operación`.
 
-### Tarea 2: Una sola forma de comparar códigos
+### Task 2: Una sola forma de comparar códigos
 
 **Archivos:** crear `web/codigos.js`; modificar `reglas.js`, `servicio.js` (`datosValidos`), `web/app.js`, `web/index.html`; probar en `test/reglas.test.js`, `test/servicio-filtros.test.js`, `dev/e2e/recorrido.js`.
 
@@ -93,7 +93,7 @@ test('claveCodigo: igual en el servidor y en la página', () => {
 - [ ] **Paso 4:** `npm test`, `recorrido.js` e `ingreso.js` pasan.
 - [ ] **Paso 5:** commit `comparar códigos sin espacios, barras ni guiones`.
 
-### Tarea 3: Guardado seguro en la página
+### Task 3: Guardado seguro en la página
 
 **Archivos:** crear `dev/e2e/cortes.js`; modificar `web/app.js`.
 
@@ -115,7 +115,7 @@ test('claveCodigo: igual en el servidor y en la página', () => {
 - [ ] **Paso 4:** pasan `cortes.js`, `uso-varios.js`, `ingreso.js`, `recorrido.js` y `npm test`.
 - [ ] **Paso 5:** commit `reintentar después de un corte sin duplicar`.
 
-### Tarea 4: Botón Atrás
+### Task 4: Botón Atrás
 
 **Archivos:** crear `web/navegacion.js`, `test/navegacion.test.js`, `dev/e2e/atras.js`; modificar `web/app.js`, `web/index.html`.
 
@@ -131,7 +131,7 @@ test('claveCodigo: igual en el servidor y en la página', () => {
 - [ ] **Paso 4: `atras.js`** con `page.goBack()`: ficha → lista; formulario → ficha → lista; Movimientos → lista; panel → lista; panel con `FAP 3000` escrito → + Nuevo filtro → Atrás conserva lo escrito; sesión vencida en la ficha y Atrás → sigue en Entrar. Pasan todos los recorridos y `npm test`.
 - [ ] **Paso 5:** commit `el botón Atrás vuelve un paso`.
 
-### Tarea 5: Stock actualizado solo
+### Task 5: Stock actualizado solo
 
 **Archivos:** crear `dev/e2e/actualizar.js`; modificar `web/app.js`.
 
@@ -148,7 +148,7 @@ test('claveCodigo: igual en el servidor y en la página', () => {
 - [ ] **Paso 4:** pasan los nueve recorridos y `npm test`.
 - [ ] **Paso 5:** commit `actualizar el stock solo`.
 
-### Tarea 6: Publicar (necesita el sí de Alexis)
+### Task 6: Publicar (necesita el sí de Alexis)
 
 - [ ] **Paso 1:** revisión final de toda la rama y PR a `main`.
 - [ ] **Paso 2:** con su sí, desplegar **primero** la función `api` (sin exigir JWT) y comprobar que el código desplegado sea el de la rama. La página vieja sigue andando con ella.
