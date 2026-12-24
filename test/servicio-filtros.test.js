@@ -129,3 +129,38 @@ test('inicializarAltas deja tipo y marca en su forma de la lista', () => {
   const f = repo.leer('Filtros')[0];
   assert.deepStrictEqual([f.tipo, f.marca], ['Aceite', 'WEGA']);
 });
+
+const OP = '11111111-1111-4111-8111-111111111111';
+
+test('reintentar el alta con el mismo número no crea dos filtros', () => {
+  const { servicio, repo, token } = conSesion();
+  assert.deepStrictEqual(servicio.crearFiltro(token, nuevo(), OP), { id: OP });
+  assert.deepStrictEqual(servicio.crearFiltro(token, nuevo({ codigo: ' w 712/75 ', tipo: 'aceite', minimo: 1 }), OP), { id: OP });
+  assert.strictEqual(repo.leer('Filtros').length, 1);
+  assert.deepStrictEqual(repo.leer('Movimientos').map(m => m.tipo), ['alta']);
+});
+
+test('reintentar el alta después de usar el filtro compara con la cantidad del alta', () => {
+  const { servicio, repo, token } = conSesion();
+  servicio.crearFiltro(token, nuevo(), OP);
+  servicio.usar(token, OP, 1);
+  assert.deepStrictEqual(servicio.crearFiltro(token, nuevo(), OP), { id: OP });
+  assert.strictEqual(repo.leer('Filtros').length, 1);
+});
+
+test('alta con el mismo número y otros datos avisa y no registra', () => {
+  const { servicio, repo, token } = conSesion();
+  servicio.crearFiltro(token, nuevo(), OP);
+  const aviso = /^Error: Eso ya quedó registrado \(filtro W 712\/75\)\. Revisá el historial del filtro\.$/;
+  for (const otro of [{ cantidad: 9 }, { codigo: 'W2' }, { tipo: 'Aire' }, { marca: 'OTRO' }, { minimo: 4 }]) {
+    assert.throws(() => servicio.crearFiltro(token, nuevo(otro), OP), aviso, JSON.stringify(otro));
+  }
+  assert.strictEqual(repo.leer('Filtros').length, 1);
+  assert.strictEqual(repo.leer('Movimientos').length, 1);
+});
+
+test('alta con número mal formado se rechaza', () => {
+  const { servicio, repo, token } = conSesion();
+  assert.throws(() => servicio.crearFiltro(token, nuevo(), 'x'), /^Error: Operación inválida$/);
+  assert.strictEqual(repo.leer('Filtros').length, 0);
+});

@@ -127,3 +127,42 @@ test('sesión vencida bloquea movimientos', () => {
     () => a.servicio.ajustar(a.token, a.id, 1, 'x'), () => a.servicio.historial(a.token, a.id),
     () => a.servicio.deshacer(a.token, 'x')]) assert.throws(f, /SESION_VENCIDA/);
 });
+
+const OP = '11111111-1111-4111-8111-111111111111';
+
+test('reintentar con el mismo número no registra dos veces', () => {
+  const a = conFiltro(1);
+  assert.deepStrictEqual(a.servicio.usar(a.token, a.id, 1, OP), { cantidad: 0 });
+  assert.deepStrictEqual(a.servicio.usar(a.token, a.id, 1, OP), { cantidad: 0 });
+  assert.strictEqual(a.movs('uso').length, 1);
+  assert.strictEqual(a.movs('uso')[0].id, OP);
+  a.cuadra();
+});
+
+test('reintentar un ingreso, aunque el número venga en mayúsculas, no registra dos veces', () => {
+  const a = conFiltro(1);
+  const op = 'abcdef00-1111-4111-8111-111111111111';
+  assert.deepStrictEqual(a.servicio.ingresar(a.token, a.id, 2, op), { cantidad: 3 });
+  assert.deepStrictEqual(a.servicio.ingresar(a.token, a.id, '2', op.toUpperCase()), { cantidad: 3 });
+  assert.deepStrictEqual(a.movs('ingreso').map(m => m.id), [op]);
+  a.cuadra();
+});
+
+test('mismo número con otros datos avisa y no registra', () => {
+  const a = conFiltro(5);
+  a.servicio.usar(a.token, a.id, 2, OP);
+  const aviso = /^Error: Eso ya quedó registrado \(uso de 2\)\. Revisá el historial del filtro\.$/;
+  assert.throws(() => a.servicio.usar(a.token, a.id, 3, OP), aviso);
+  assert.throws(() => a.servicio.ingresar(a.token, a.id, 2, OP), aviso);
+  assert.throws(() => a.servicio.usar(a.token, 'otro', 2, OP), aviso);
+  assert.strictEqual(a.stock(), 3);
+});
+
+test('sin número sigue igual; con uno mal formado se rechaza', () => {
+  const a = conFiltro(5);
+  a.servicio.usar(a.token, a.id, 1); a.servicio.usar(a.token, a.id, 1);
+  assert.strictEqual(a.stock(), 3);
+  assert.throws(() => a.servicio.usar(a.token, a.id, 1, 'x'), /Operación inválida/);
+  assert.throws(() => a.servicio.ingresar(a.token, a.id, 1, 'x'), /Operación inválida/);
+  assert.strictEqual(a.stock(), 3);
+});

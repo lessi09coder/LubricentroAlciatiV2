@@ -44,6 +44,24 @@ function aFecha_(valor) {
   return isNaN(d.getTime()) ? null : d;
 }
 
+// Número de operación que manda la página para que un reintento no registre dos veces.
+// Es opcional: una página vieja en caché no lo manda.
+function operacion_(op) {
+  if (op === '' || op == null) return null;
+  var t = String(op);
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(t)) throw new Error('Operación inválida');
+  return t.toLowerCase();
+}
+
+function yaRegistrado_(que) {
+  return new Error('Eso ya quedó registrado (' + que + '). Revisá el historial del filtro.');
+}
+
+function minimo_(valor) {
+  return (valor === '' || valor == null)
+    ? R_.MINIMO_POR_DEFECTO : R_.validarCantidad(valor, { permitirCero: true });
+}
+
 export function crearServicio(repo, reloj, nuevoId) {
   function buscarUsuario(codigo) {
     var c = R_.normalizarCodigo(codigo);
@@ -106,8 +124,8 @@ export function crearServicio(repo, reloj, nuevoId) {
     return f;
   }
 
-  function registrar(usuario, filtroId, tipo, cantidad, motivo, detalle) {
-    var id = nuevoId();
+  function registrar(usuario, filtroId, tipo, cantidad, motivo, detalle, idPropuesto) {
+    var id = idPropuesto || nuevoId();
     repo.agregar('Movimientos', {
       id: id, fecha: reloj(), usuario: usuario.codigo, filtro_id: filtroId, tipo: tipo,
       cantidad: cantidad, motivo: motivo || '', detalle: detalle || '', deshecho_por: ''
@@ -120,8 +138,7 @@ export function crearServicio(repo, reloj, nuevoId) {
     if (!codigo) throw new Error('Falta el código');
     var tipo = deLista_(R_.TIPOS, datos.tipo, 'Tipo inválido');
     var marca = deLista_(R_.MARCAS, datos.marca, 'Marca inválida');
-    var minimo = (datos.minimo === '' || datos.minimo == null)
-      ? R_.MINIMO_POR_DEFECTO : R_.validarCantidad(datos.minimo, { permitirCero: true });
+    var minimo = minimo_(datos.minimo);
     var repetido = filtrosVivos().some(function (f) {
       return String(f.id) !== String(idPropio) && R_.normalizarCodigo(f.codigo) === codigo;
     });
@@ -140,12 +157,28 @@ export function crearServicio(repo, reloj, nuevoId) {
     }).sort(function (a, b) { return a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0; });
   }
 
-  function crearFiltro(token, datos) {
+  // Reintento de un alta: si los datos coinciden responde igual, sin escribir.
+  function altaRepetida(f, datos, cantidad) {
+    var alta = repo.leer('Movimientos').filter(function (m) {
+      return String(m.filtro_id) === String(f.id) && m.tipo === 'alta';
+    })[0];
+    var igual = R_.normalizarCodigo(datos.codigo) === R_.normalizarCodigo(f.codigo) &&
+      canonico_(R_.TIPOS, datos.tipo) === f.tipo && canonico_(R_.MARCAS, datos.marca) === f.marca &&
+      minimo_(datos.minimo) === Number(f.minimo) && !!alta && cantidad === Number(alta.cantidad);
+    if (!igual) throw yaRegistrado_('filtro ' + f.codigo);
+    return { id: String(f.id) };
+  }
+
+  function crearFiltro(token, datos, op) {
     var u = usuarioDe(token);
-    var d = datosValidos(datos, null);
     var cantidad = R_.validarCantidad(datos.cantidad, { permitirCero: true });
+    var numero = operacion_(op);
+    // Antes de datosValidos: en un reintento el código ya existe.
+    var previo = numero && repo.leer('Filtros').filter(function (f) { return String(f.id) === numero; })[0];
+    if (previo) return altaRepetida(previo, datos, cantidad);
+    var d = datosValidos(datos, null);
     var ahora = reloj();
-    var id = nuevoId();
+    var id = numero || nuevoId();
     repo.agregar('Filtros', {
       id: id, codigo: d.codigo, tipo: d.tipo, marca: d.marca, cantidad: cantidad,
       minimo: d.minimo, borrado: false, creado: ahora, actualizado: ahora
@@ -178,24 +211,37 @@ export function crearServicio(repo, reloj, nuevoId) {
 
   // ---- Movimientos ----
 
-  function mover(u, f, delta, tipo, motivo) {
+  function mover(u, f, delta, tipo, motivo, idPropuesto) {
     var nueva = f.cantidad + delta;
     if (nueva < 0) throw new Error(tipo === 'deshacer' ? 'No hay stock suficiente para deshacer' : 'No hay stock suficiente');
-    var id = registrar(u, f.id, tipo, delta, motivo);
+    var id = registrar(u, f.id, tipo, delta, motivo, '', idPropuesto);
     repo.actualizar('Filtros', f.id, { cantidad: nueva, actualizado: reloj() });
     return { id: id, cantidad: nueva };
   }
 
-  function ingresar(token, filtroId, cantidad) {
+  // Ingreso o uso; signo es 1 o -1.
+  function moverCantidad(token, filtroId, cantidad, op, tipo, signo) {
     var u = usuarioDe(token);
-    var n = R_.validarCantidad(cantidad, { permitirCero: false });
-    return { cantidad: mover(u, filtroVivo(filtroId), n, 'ingreso').cantidad };
+    var delta = signo * R_.validarCantidad(cantidad, { permitirCero: false });
+    var numero = operacion_(op);
+    // Antes del filtro y del stock: un reintento no tiene que fallar por lo que él mismo hizo.
+    var previo = numero && repo.leer('Movimientos').filter(function (m) { return String(m.id) === numero; })[0];
+    if (previo) {
+      if (String(previo.filtro_id) !== String(filtroId) || previo.tipo !== tipo || Number(previo.cantidad) !== delta) {
+        throw yaRegistrado_(previo.tipo + ' de ' + Math.abs(Number(previo.cantidad)));
+      }
+      var f = repo.leer('Filtros').filter(function (x) { return String(x.id) === String(filtroId); })[0];
+      return { cantidad: Number(f.cantidad) || 0 };
+    }
+    return { cantidad: mover(u, filtroVivo(filtroId), delta, tipo, '', numero).cantidad };
   }
 
-  function usar(token, filtroId, cantidad) {
-    var u = usuarioDe(token);
-    var n = R_.validarCantidad(cantidad, { permitirCero: false });
-    return { cantidad: mover(u, filtroVivo(filtroId), -n, 'uso').cantidad };
+  function ingresar(token, filtroId, cantidad, op) {
+    return moverCantidad(token, filtroId, cantidad, op, 'ingreso', 1);
+  }
+
+  function usar(token, filtroId, cantidad, op) {
+    return moverCantidad(token, filtroId, cantidad, op, 'uso', -1);
   }
 
   function ajustar(token, filtroId, cantidadReal, motivo) {

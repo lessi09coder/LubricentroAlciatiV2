@@ -72,6 +72,16 @@ test('dos personas usan la última unidad a la vez: una sola lo logra', opciones
   assert.strictEqual(f.cantidad, 0);
 });
 
+test('tres reintentos a la vez con el mismo número: un solo movimiento', opciones, async () => {
+  const t = (await llamar('entrar', 'B2', '1111')).ok.token;
+  const op = '11111111-1111-4111-8111-111111111111';
+  const { ok: { id } } = await llamar('crearFiltro', t, { codigo: 'REP', tipo: 'Aire', marca: 'WEGA', cantidad: 5, minimo: 1 });
+  const r = await Promise.all([llamar('usar', t, id, 1, op), llamar('usar', t, id, 1, op), llamar('usar', t, id, 1, op)]);
+  assert.deepStrictEqual(r, [{ ok: { cantidad: 4 } }, { ok: { cantidad: 4 } }, { ok: { cantidad: 4 } }]);
+  const [c] = await sql`select count(*)::int c from movimientos where filtro_id = ${id} and tipo = 'uso'`;
+  assert.strictEqual(c.c, 1);
+});
+
 test('salir borra la sesión de la base', opciones, async () => {
   const t = (await llamar('entrar', 'B2', '1111')).ok.token;
   await llamar('salir', t);
